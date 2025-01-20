@@ -150,7 +150,7 @@ impl Yukari {
                     break;
                 }
                 if score <= lower_window {
-                    lower_bound *= 2;
+                    lower_bound = (lower_bound as f32 * self.params.asp_lb_mul) as i32;
                     output.complete(
                         &self.board,
                         depth,
@@ -164,7 +164,7 @@ impl Yukari {
                     continue;
                 }
                 if score >= upper_window {
-                    upper_bound *= 2;
+                    upper_bound = (upper_bound as f32 * self.params.asp_ub_mul) as i32;
                     output.complete(
                         &self.board,
                         depth,
@@ -287,7 +287,7 @@ impl Yukari {
                 let mut output = output::Xboard::start(&self.board);
                 score = s.search_root(&board, 11, lower_window, upper_window, &mut output, &mut pv, &mut keystack);
                 if score <= lower_window {
-                    lower_bound *= 2;
+                    lower_bound = (lower_bound as f32 * self.params.asp_lb_mul) as i32;
                     output.complete(
                         &board,
                         11,
@@ -301,7 +301,7 @@ impl Yukari {
                     continue;
                 }
                 if score >= upper_window {
-                    upper_bound *= 2;
+                    upper_bound = (upper_bound as f32 * self.params.asp_ub_mul) as i32;
                     output.complete(
                         &board,
                         11,
@@ -426,16 +426,16 @@ fn main() -> io::Result<()> {
                 // We support nps for fixed-nodes search.
                 println!("feature nps=1");
                 // Tunables!
-                /*
                 println!("feature option=\"RfpMarginBase -spin 0 0 100\"");
-                println!("feature option=\"RfpMarginMul -spin 75 0 1000\"");
-                println!("feature option=\"LmrBase -spin 100 0 500\"");
-                println!("feature option=\"LmrMul -spin 500 0 2000\"");
+                println!("feature option=\"RfpMarginMul -spin 37 0 1000\"");
+                println!("feature option=\"LmrBase -string 0\"");
+                println!("feature option=\"LmrMul -string 0\"");
                 println!("feature option=\"HistBonusBase -spin 250 0 500\"");
                 println!("feature option=\"HistBonusMul -spin 300 0 600\"");
                 println!("feature option=\"HistPenaltyBase -spin 250 0 500\"");
                 println!("feature option=\"HistPenaltyMul -spin 300 0 600\"");
-                */
+                println!("feature option=\"AspLbMul -string 0\"");
+                println!("feature option=\"AspUbMul -string 0\"");
                 println!("feature option=\"Hash -spin 16 1 8092\"");
                 println!("feature option=\"Threads -spin 1 1 1\"");
                 // Communicate that feature reporting is done
@@ -512,17 +512,18 @@ fn main() -> io::Result<()> {
             }
             "option" => {
                 let (name, value) = args.split_once("=").unwrap();
-                let value = value.parse::<i32>().unwrap();
                 match name {
-                    "RfpMarginBase" => engine.params.rfp_margin_base = value,
-                    "RfpMarginMul" => engine.params.rfp_margin_mul = value,
-                    "LmrBase" => engine.params.lmr_base = (value as f32) / 100.0,
-                    "LmrMul" => engine.params.lmr_mul = (value as f32) / 1000.0,
-                    "HistBonusBase" => engine.params.hist_bonus_base = value,
-                    "HistBonusMul" => engine.params.hist_bonus_mul = value,
-                    "HistPenaltyBase" => engine.params.hist_pen_base = value,
-                    "HistPenaltyMul" => engine.params.hist_pen_mul = value,
-                    "Hash" => tt = allocate_tt(value as usize), // UCIism. grumble grumble.
+                    "RfpMarginBase" => engine.params.rfp_margin_base = value.parse::<i32>().unwrap(),
+                    "RfpMarginMul" => engine.params.rfp_margin_mul = value.parse::<i32>().unwrap(),
+                    "LmrBase" => engine.params.lmr_base = value.parse::<f32>().unwrap(),
+                    "LmrMul" => engine.params.lmr_mul = value.parse::<f32>().unwrap(),
+                    "HistBonusBase" => engine.params.hist_bonus_base = value.parse::<i32>().unwrap(),
+                    "HistBonusMul" => engine.params.hist_bonus_mul = value.parse::<i32>().unwrap(),
+                    "HistPenaltyBase" => engine.params.hist_pen_base = value.parse::<i32>().unwrap(),
+                    "HistPenaltyMul" => engine.params.hist_pen_mul = value.parse::<i32>().unwrap(),
+                    "AspLbMul" => engine.params.asp_lb_mul = value.parse::<f32>().unwrap(),
+                    "AspUbMul" => engine.params.asp_ub_mul = value.parse::<f32>().unwrap(),
+                    "Hash" => tt = allocate_tt(value.parse::<usize>().unwrap()), // UCIism. grumble grumble.
                     "Threads" => (),                            // UCIism, grumble grumble.
                     _ => (),
                 }

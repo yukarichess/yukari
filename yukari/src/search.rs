@@ -22,20 +22,24 @@ pub struct SearchParams {
     pub hist_bonus_mul: i32,
     pub hist_pen_base: i32,
     pub hist_pen_mul: i32,
+    pub asp_lb_mul: f32,
+    pub asp_ub_mul: f32,
 }
 
 impl Default for SearchParams {
     fn default() -> Self {
         Self {
-            rfp_margin_base: 0,
-            rfp_margin_mul: 37,
+            rfp_margin_base: 5,
+            rfp_margin_mul: 39,
             razor_margin_mul: 250,
-            lmr_base: 1.0,
-            lmr_mul: 0.5,
-            hist_bonus_base: 250,
-            hist_bonus_mul: 300,
-            hist_pen_base: 250,
-            hist_pen_mul: 300,
+            lmr_base: 0.9573971,
+            lmr_mul: 0.5431378,
+            hist_bonus_base: 263,
+            hist_bonus_mul: 285,
+            hist_pen_base: 239,
+            hist_pen_mul: 310,
+            asp_lb_mul: 1.9601443,
+            asp_ub_mul: 2.0560575,
         }
     }
 }
