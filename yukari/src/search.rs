@@ -75,7 +75,9 @@ struct TtData {
     flags: TtFlags,
     depth: u8,
     score: i16,
-    m: Option<Move>,
+    eval: i16,
+    move_index: u8,
+    _unused: u8,
 }
 
 const _TT_ENTRY_IS_16_BYTE: () = assert!(std::mem::size_of::<TtEntry>() == 16);
@@ -144,13 +146,11 @@ impl Ord for MoveOrder {
 
 impl MoveOrder {
     pub fn classify(
-        board: &Board, history: &[[[i16; 64]; 64]; 12], conthist: &[[i16; 2 * 6 * 64]; 2 * 6 * 64], tt_move: Option<Move>,
+        board: &Board, history: &[[[i16; 64]; 64]; 12], conthist: &[[i16; 2 * 6 * 64]; 2 * 6 * 64], is_tt_move: bool,
         last_last_m: Option<(Piece, Move)>, last_m: Option<(Piece, Move)>, m: Move,
     ) -> Self {
-        if let Some(tt_move) = tt_move {
-            if tt_move == m {
-                return Self::TtMove;
-            }
+        if is_tt_move {
+            return Self::TtMove;
         }
 
         if m.is_capture() {
@@ -461,7 +461,8 @@ impl<'a> Search<'a> {
         }
 
         // Improving metric: are we doing better than we were two plies ago?
-        let eval_int = self.eval_with_corrhist(board, board.eval(board.side()));
+        let eval_raw = tt_entry.map(|e| e.eval as i32).unwrap_or_else(|| board.eval(board.side()));
+        let eval_int = self.eval_with_corrhist(board, eval_raw);
         let mut improving = false;
         if !board.in_check() {
             let last_eval = *self.eval.iter().rev().nth(1).unwrap_or(&None);
@@ -536,15 +537,16 @@ impl<'a> Search<'a> {
         }
 
         let mut moves = {
-            let tt_move = tt_entry.and_then(|e| e.m);
+            let tt_move = tt_entry.map(|e| e.move_index);
             let last_move = *self.path.last().unwrap_or(&None);
             let last_last_move = *self.path.iter().rev().nth(1).unwrap_or(&None);
             moves
                 .into_iter()
-                .map(|m| (m, MoveOrder::classify(board, self.history, self.conthist, tt_move, last_last_move, last_move, m)))
-                .collect::<ArrayVec<[(Move, MoveOrder); 256]>>()
+                .enumerate()
+                .map(|(i, m)| (i, m, MoveOrder::classify(board, self.history, self.conthist, Some(i as u8) == tt_move, last_last_move, last_move, m)))
+                .collect::<ArrayVec<[(usize, Move, MoveOrder); 256]>>()
         };
-        moves.sort_by_key(|(_, order)| *order);
+        moves.sort_by_key(|(_, _, order)| *order);
 
         let mut best_move = None;
         let mut best_score = i32::MIN;
@@ -560,7 +562,9 @@ impl<'a> Search<'a> {
             }
         }
 
-        for (movecount, (m, _)) in moves.into_iter().enumerate() {
+        let mut best_generated_index = 255;
+
+        for (movecount, (generated_index, m, _)) in moves.into_iter().enumerate() {
             if let Some(excluded_move) = excluded_move {
                 if excluded_move == m {
                     continue;
@@ -598,7 +602,7 @@ impl<'a> Search<'a> {
                 if excluded_move.is_none()
                     && ply > 0
                     && depth >= 8
-                    && Some(m) == tt_entry.m
+                    && generated_index == tt_entry.move_index.into()
                     && matches!(tt_entry.flags, TtFlags::Exact | TtFlags::Lower)
                     && tt_entry.score.abs() < 9500
                 {
@@ -682,6 +686,7 @@ impl<'a> Search<'a> {
             if score > best_score {
                 best_move = Some(m);
                 best_score = score;
+                best_generated_index = generated_index;
 
                 // Ensure we have *a move* even when failing high/low at root.
                 if ply == 0 {
@@ -711,7 +716,7 @@ impl<'a> Search<'a> {
                 let last_move = *self.path.last().unwrap_or(&None);
                 let last_last_move = *self.path.iter().rev().nth(1).unwrap_or(&None);
                 if !m.is_capture() {
-                    for (m, _) in moves.into_iter().take(movecount) {
+                    for (_, m, _) in moves.into_iter().take(movecount) {
                         if m.is_capture() {
                             continue;
                         }
@@ -747,7 +752,8 @@ impl<'a> Search<'a> {
                 board,
                 ply,
                 TtData {
-                    m: best_move,
+                    move_index: best_generated_index as u8,
+                    eval: eval_raw as i16,
                     score: best_score as i16,
                     flags: if best_score >= beta {
                         TtFlags::Lower
@@ -757,6 +763,7 @@ impl<'a> Search<'a> {
                         TtFlags::Upper
                     },
                     depth: depth as u8,
+                    _unused: 0,
                 },
             );
 
