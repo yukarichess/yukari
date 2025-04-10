@@ -475,62 +475,7 @@ impl<'a> Search<'a> {
 
         // Improving metric: are we doing better than we were two plies ago?
         let eval_int = self.eval_with_corrhist(board, board.eval(board.side()));
-        let mut improving = false;
-        if !board.in_check() {
-            let last_eval = *self.eval.iter().rev().nth(1).unwrap_or(&None);
-            improving = last_eval.is_some_and(|last_eval| eval_int > last_eval);
-        }
-
-        // Reverse futility pruning: is the static eval so good we can prune?
-        let rfp_margin = self.params.rfp_margin_base + self.params.rfp_margin_mul * depth;
-        let rfp_depth = if improving { 5 } else { 4 };
-        if excluded_move.is_none() && alpha == beta - 1 && !board.in_check() && depth <= rfp_depth && eval_int - rfp_margin >= beta
-        {
-            return eval_int - rfp_margin;
-        }
-
-        // Razoring: is the static eval so low we can prune, and not improved by a quiescence search?
-        let razor_margin = self.params.razor_margin_mul * depth;
-        if excluded_move.is_none()
-            && alpha == beta - 1
-            && !board.in_check()
-            && depth <= 3
-            && alpha.abs() < 2000
-            && eval_int + razor_margin <= alpha
-        {
-            let score = self.quiesce(board, alpha, alpha + 1, pv, ply);
-            if score <= alpha {
-                return score;
-            }
-        }
-
-        // Null-move pruning: can we skip a turn and still come off sufficiently winning we can prune?
-        let reduction = if depth > 10 {
-            5
-        } else if depth > 6 {
-            4
-        } else {
-            3
-        } + ((eval_int - beta) / 200).max(0)
-            + i32::from(improving);
-        if excluded_move.is_none() && alpha == beta - 1 && !board.in_check() && depth >= 2 && eval_int >= beta {
-            keystack.push(board.hash());
-            let board = board.make_null();
-            let mut child_pv = ArrayVec::new();
-            self.path.push(None);
-            let score =
-                -self.search(&board, depth - 1 - reduction, -beta, -beta + 1, &mut child_pv, ply + 1, keystack, None);
-            self.path.pop();
-            keystack.pop();
-
-            self.nullmove_attempts += 1;
-
-            if score >= beta {
-                self.nullmove_success += 1;
-                return score;
-            }
-        }
-
+        
         let mut moves = ArrayVec::new();
         board.generate(&mut moves);
 
