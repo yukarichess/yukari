@@ -422,6 +422,10 @@ impl<'a> Search<'a> {
             249.588_41,
         ];
 
+        if _shallow == 1 && depth == 2 {
+            return Some((0.989_789_84, 53.745_09, 198.102_02));
+        }
+
         if depth as usize > N - 1 {
             return None;
         }
@@ -502,7 +506,7 @@ impl<'a> Search<'a> {
 
         let probcut_shallow: &[i32] = match depth {
             1 => &[0],
-            2 => &[0],
+            2 => &[0, 1],
             _ => &[],
         };
 
