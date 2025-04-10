@@ -401,6 +401,28 @@ impl<'a> Search<'a> {
         entry.data.store(data, std::sync::atomic::Ordering::Relaxed);
     }
 
+    fn probcut_model(&self, _shallow: i32, depth: i32) -> Option<(f32, f32, f32)> {
+        const A: [f32; 2] = [
+            0.0,
+            1.012_120_8,
+        ];
+
+        const B: [f32; 2] = [
+            0.0,
+            -37.290_302,
+        ];
+
+        const S: [f32; 2] = [
+            0.0,
+            202.917_82,
+        ];
+
+        if depth > 1 {
+            return None;
+        }
+        Some((A[depth as usize], B[depth as usize], S[depth as usize]))
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn search(
         &mut self, board: &Board, mut depth: i32, mut alpha: i32, beta: i32,
@@ -473,9 +495,41 @@ impl<'a> Search<'a> {
             depth -= 1;
         }
 
+        let probcut_shallow: &[i32] = match depth {
+            1 => &[0],
+            _ => &[],
+        };
+
+        if !board.in_check()
+            && excluded_move.is_none()
+            && alpha == beta - 1
+            && alpha >= -1000
+            && beta <= 1000
+            && !probcut_shallow.is_empty()
+        {
+            for &shallow in probcut_shallow {
+                let (a, b, sigma) = self.probcut_model(shallow, depth).unwrap();
+                self.nullmove_attempts += 1;
+
+                let bound = ((beta as f32 + sigma - b) / a).round() as i32;
+                let score = self.search(board, shallow, bound - 1, bound, pv, ply, keystack, None);
+                if score >= bound {
+                    self.nullmove_success += 1;
+                    return beta;
+                }
+
+                let bound = ((alpha as f32 - sigma - b) / a).round() as i32;
+                let score = self.search(board, shallow, bound, bound + 1, pv, ply, keystack, None);
+                if score <= bound {
+                    self.nullmove_success += 1;
+                    return alpha;
+                }
+            }
+        }
+
         // Improving metric: are we doing better than we were two plies ago?
         let eval_int = self.eval_with_corrhist(board, board.eval(board.side()));
-        
+
         let mut moves = ArrayVec::new();
         board.generate(&mut moves);
 
