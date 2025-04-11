@@ -537,14 +537,14 @@ impl<'a> Search<'a> {
                 let score = self.search(board, shallow, bound - 1, bound, pv, ply, keystack, None);
                 if score >= bound {
                     self.nullmove_success += 1;
-                    return beta;
+                    return a.mul_add(score as f32, b).round() as i32;
                 }
 
                 let bound = ((alpha as f32 - sigma - b) / a).round() as i32;
                 let score = self.search(board, shallow, bound, bound + 1, pv, ply, keystack, None);
                 if score <= bound {
                     self.nullmove_success += 1;
-                    return alpha;
+                    return a.mul_add(score as f32, b).round() as i32;
                 }
             }
         }
