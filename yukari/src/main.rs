@@ -319,13 +319,13 @@ impl Yukari {
                 let lower_window = score - lower_bound;
                 let upper_window = score + upper_bound;
                 let mut output = output::Xboard;
-                score = s.search_root(&board, 8, lower_window, upper_window, &mut pv, &mut keystack);
+                score = s.search_root(&board, 9, lower_window, upper_window, &mut pv, &mut keystack);
 
                 if score <= lower_window {
                     lower_bound *= 2;
                     output.complete(
                         &board,
-                        8,
+                        9,
                         s.seldepth(),
                         score,
                         Instant::now().duration_since(start),
@@ -340,7 +340,7 @@ impl Yukari {
                     upper_bound *= 2;
                     output.complete(
                         &board,
-                        8,
+                        9,
                         s.seldepth(),
                         score,
                         Instant::now().duration_since(start),
@@ -353,7 +353,7 @@ impl Yukari {
                 }
                 output.complete(
                     &board,
-                    8,
+                    9,
                     s.seldepth(),
                     score,
                     Instant::now().duration_since(start),
