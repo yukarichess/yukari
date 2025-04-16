@@ -402,7 +402,7 @@ impl<'a> Search<'a> {
     }
 
     fn probcut_model(&self, _shallow: i32, depth: i32) -> Option<(f32, f32, f32)> {
-        const N: usize = 7;
+        const N: usize = 8;
 
         const A: [f32; N] = [
             0.0,
@@ -411,7 +411,8 @@ impl<'a> Search<'a> {
             1.023_537_6,
             0.997_551_86,
             1.034_26,
-            1.051_560_9
+            1.051_560_9,
+            1.037_205_9,
         ];
 
         const B: [f32; N] = [
@@ -421,7 +422,8 @@ impl<'a> Search<'a> {
             35.171_35,
             120.843_44,
             68.375_175,
-            88.145_17
+            88.145_17,
+            12.304_484,
         ];
 
         const S: [f32; N] = [
@@ -431,12 +433,14 @@ impl<'a> Search<'a> {
             278.186_8,
             258.216_67,
             239.749_08,
-            251.079_71
+            251.079_71,
+            285.088_2,
         ];
 
         if depth as usize > N - 1 {
             return None;
         }
+
         Some((A[depth as usize], B[depth as usize], S[depth as usize]))
     }
 
@@ -519,6 +523,7 @@ impl<'a> Search<'a> {
             4 => &[1],
             5 => &[1],
             6 => &[1],
+            7 => &[2],
             _ => &[],
         };
 
