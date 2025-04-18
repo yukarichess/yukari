@@ -443,7 +443,7 @@ impl<'a> Search<'a> {
     #[allow(clippy::too_many_arguments)]
     fn search(
         &mut self, board: &Board, mut depth: i32, mut alpha: i32, beta: i32,
-        pv: &mut ArrayVec<[Move; 64]>, ply: i32, keystack: &mut Vec<u64>, excluded_move: Option<Move>,
+        pv: &mut ArrayVec<[Move; 64]>, ply: i32, keystack: &mut Vec<u64>, excluded_move: Option<Move>, in_probcut: bool,
     ) -> i32 {
         self.seldepth = self.seldepth.max(ply);
 
@@ -524,6 +524,7 @@ impl<'a> Search<'a> {
 
         if !board.in_check()
             && excluded_move.is_none()
+            && !in_probcut
             && alpha == beta - 1
             && alpha >= -1000
             && beta <= 1000
@@ -534,14 +535,14 @@ impl<'a> Search<'a> {
                 self.nullmove_attempts += 1;
 
                 let bound = ((beta as f32 + sigma - b) / a).round() as i32;
-                let score = self.search(board, shallow, bound - 1, bound, pv, ply, keystack, None);
+                let score = self.search(board, shallow, bound - 1, bound, pv, ply, keystack, None, true);
                 if score >= bound {
                     self.nullmove_success += 1;
                     return beta;
                 }
 
                 let bound = ((alpha as f32 - sigma - b) / a).round() as i32;
-                let score = self.search(board, shallow, bound, bound + 1, pv, ply, keystack, None);
+                let score = self.search(board, shallow, bound, bound + 1, pv, ply, keystack, None, true);
                 if score <= bound {
                     self.nullmove_success += 1;
                     return alpha;
@@ -639,7 +640,7 @@ impl<'a> Search<'a> {
                     let singular_beta = (i32::from(tt_entry.score) - depth * 2).max(-MATE_VALUE + 1);
                     let singular_depth = (depth - 1) / 2;
                     let score =
-                        self.search(board, singular_depth, singular_beta - 1, singular_beta, pv, ply, keystack, Some(m));
+                        self.search(board, singular_depth, singular_beta - 1, singular_beta, pv, ply, keystack, Some(m), in_probcut);
 
                     // Another move failed high, so this node is very good; prune.
                     if score >= singular_beta && singular_beta >= beta {
@@ -682,6 +683,7 @@ impl<'a> Search<'a> {
                     ply + 1,
                     keystack,
                     None,
+                    in_probcut
                 );
             }
             if movecount > 0 && reduction > 1 && score > alpha {
@@ -695,6 +697,7 @@ impl<'a> Search<'a> {
                     ply + 1,
                     keystack,
                     None,
+                    in_probcut
                 );
             }
             if movecount == 0 || alpha != beta - 1 && score > alpha {
@@ -708,6 +711,7 @@ impl<'a> Search<'a> {
                     ply + 1,
                     keystack,
                     None,
+                    in_probcut
                 );
             }
 
@@ -813,7 +817,7 @@ impl<'a> Search<'a> {
         pv: &mut ArrayVec<[Move; 64]>, keystack: &mut Vec<u64>,
     ) -> i32 {
         self.seldepth = 0;
-        let score = self.search(board, depth, lower_bound, upper_bound, pv, 0, keystack, None);
+        let score = self.search(board, depth, lower_bound, upper_bound, pv, 0, keystack, None, false);
         assert_eq!(self.path.len(), 0);
         assert_eq!(self.eval.len(), 0);
         score
