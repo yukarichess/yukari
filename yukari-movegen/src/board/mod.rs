@@ -608,6 +608,17 @@ impl Board {
     }
 
     pub fn generate_captures(&self, v: &mut ArrayVec<[Move; 256]>) {
+        // Unless something has gone very badly wrong we have to have a king.
+        let king_square = self.data.king_square(self.side);
+        let checks = self.data.attacks_to(king_square, !self.side);
+
+        if checks.count_ones() == 1 {
+            return self.generate_single_check(v);
+        }
+        if checks.count_ones() == 2 {
+            return self.generate_double_check(v);
+        }
+
         let pininfo = pins::PinInfo::discover(self);
 
         let mut find_attackers = |dest: Square| {
@@ -657,134 +668,6 @@ impl Board {
         self.generate_pawn_enpassant(v, &pininfo);
     }
 
-    #[allow(clippy::missing_panics_doc, clippy::too_many_lines)]
-    pub fn generate_captures_incremental<F: FnMut(Move) -> bool>(&self, mut f: F) {
-        let king_square = self.data.king_square(self.side);
-        let checks = self.data.attacks_to(king_square, !self.side);
-
-        // special case: being in check.
-        if checks.count_ones() != 0 {
-            let mut v = ArrayVec::new();
-            v.set_len(0);
-            if checks.count_ones() == 1 {
-                self.generate_single_check(&mut v);
-            } else if checks.count_ones() == 2 {
-                self.generate_double_check(&mut v);
-            }
-
-            for m in v {
-                if m.is_capture() && !f(m) {
-                    break;
-                }
-            }
-            return;
-        }
-
-        let pininfo = pins::PinInfo::discover(self);
-
-        let mut try_move = |from: Square, dest: Square, kind: MoveType, promotion_piece: Option<Piece>, pininfo: &pins::PinInfo| {
-            if let Some(dir) = pininfo.pins[self.data.piece_index(from).unwrap().into_inner() as usize] {
-                if let Some(move_dir) = from.direction(dest) {
-                    // Pinned slider can only move along pin ray.
-                    if dir == move_dir || dir == move_dir.opposite() {
-                        return f(Move::new(from, dest, kind, promotion_piece));
-                    }
-                }
-                // Pinned knight can't move.
-                return true;
-            }
-            f(Move::new(from, dest, kind, promotion_piece))
-        };
-
-        let mut find_attackers = |dest: Square, victim_type: Piece| -> bool {
-            let promotion_pieces = [Piece::Queen, Piece::Knight, Piece::Rook, Piece::Bishop];
-            let attacks = self.data.attacks_to(dest, self.side);
-            for capturer in attacks & self.data.piecemask().pawns() {
-                let from = self.data.square_of_piece(capturer);
-                if Rank::from(dest).is_relative_eighth(self.side) {
-                    for piece in &promotion_pieces {
-                        if !try_move(from, dest, MoveType::CapturePromotion, Some(*piece), &pininfo) {
-                            return false;
-                        }
-                    }
-                } else if !try_move(from, dest, MoveType::Capture, None, &pininfo) {
-                    return false;
-                }
-            }
-            for capturer in attacks & (self.data.piecemask().knights() | self.data.piecemask().bishops()) {
-                let from = self.data.square_of_piece(capturer);
-                if victim_type < Piece::Bishop
-                    && self.static_exchange_evaluation(Move::new(from, dest, MoveType::Capture, None)) < 0
-                {
-                    // This is a bad capture.
-                    continue;
-                }
-                if !try_move(from, dest, MoveType::Capture, None, &pininfo) {
-                    return false;
-                }
-            }
-            for capturer in attacks & self.data.piecemask().rooks() {
-                let from = self.data.square_of_piece(capturer);
-                if victim_type < Piece::Rook && self.static_exchange_evaluation(Move::new(from, dest, MoveType::Capture, None)) < 0
-                {
-                    // This is a bad capture.
-                    continue;
-                }
-                if !try_move(from, dest, MoveType::Capture, None, &pininfo) {
-                    return false;
-                }
-            }
-            for capturer in attacks & self.data.piecemask().queens() {
-                let from = self.data.square_of_piece(capturer);
-                if victim_type < Piece::Queen && self.static_exchange_evaluation(Move::new(from, dest, MoveType::Capture, None)) < 0
-                {
-                    // This is a bad capture.
-                    continue;
-                }
-                if !try_move(from, dest, MoveType::Capture, None, &pininfo) {
-                    return false;
-                }
-            }
-            for capturer in attacks & self.data.piecemask().kings() {
-                let from = self.data.square_of_piece(capturer);
-                if !self.data.attacks_to(dest, !self.side).empty() {
-                    // Moving into check is illegal.
-                    continue;
-                }
-                if !try_move(from, dest, MoveType::Capture, None, &pininfo) {
-                    return false;
-                }
-            }
-            true
-        };
-
-        for victim in self.data.piecemask().pieces_of_colour(!self.side) & self.data.piecemask().queens() {
-            if !find_attackers(self.square_of_piece(victim), Piece::Queen) {
-                return;
-            }
-        }
-
-        for victim in self.data.piecemask().pieces_of_colour(!self.side) & self.data.piecemask().rooks() {
-            if !find_attackers(self.square_of_piece(victim), Piece::Rook) {
-                return;
-            }
-        }
-
-        for victim in
-            self.data.piecemask().pieces_of_colour(!self.side) & (self.data.piecemask().knights() | self.data.piecemask().bishops())
-        {
-            if !find_attackers(self.square_of_piece(victim), Piece::Bishop) {
-                return;
-            }
-        }
-
-        for victim in self.data.piecemask().pieces_of_colour(!self.side) & self.data.piecemask().pawns() {
-            if !find_attackers(self.square_of_piece(victim), Piece::Pawn) {
-                return;
-            }
-        }
-    }
-
     /// Generate a vector of moves on the board.
     ///
     /// # Panics
@@ -803,7 +686,53 @@ impl Board {
         }
 
         let pininfo = pins::PinInfo::discover(self);
-        self.generate_captures(v);
+        {
+            let mut find_attackers = |dest: Square| {
+                let promotion_pieces = [Piece::Queen, Piece::Knight, Piece::Rook, Piece::Bishop];
+                let attacks = self.data.attacks_to(dest, self.side);
+                for capturer in attacks & self.data.piecemask().pawns() {
+                    let from = self.data.square_of_piece(capturer);
+                    if Rank::from(dest).is_relative_eighth(self.side) {
+                        for piece in &promotion_pieces {
+                            self.try_push_move(v, from, dest, MoveType::CapturePromotion, Some(*piece), &pininfo);
+                        }
+                    } else {
+                        self.try_push_move(v, from, dest, MoveType::Capture, None, &pininfo);
+                    }
+                }
+                let capturers = (attacks & self.data.piecemask().knights())
+                    .into_iter()
+                    .chain(attacks & self.data.piecemask().bishops())
+                    .chain(attacks & self.data.piecemask().rooks())
+                    .chain(attacks & self.data.piecemask().queens());
+
+                for capturer in capturers {
+                    let from = self.data.square_of_piece(capturer);
+                    self.try_push_move(v, from, dest, MoveType::Capture, None, &pininfo);
+                }
+                for capturer in attacks & self.data.piecemask().kings() {
+                    let from = self.data.square_of_piece(capturer);
+                    if !self.data.attacks_to(dest, !self.side).empty() {
+                        // Moving into check is illegal.
+                        continue;
+                    }
+                    self.try_push_move(v, from, dest, MoveType::Capture, None, &pininfo);
+                }
+            };
+
+            let victims = (self.data.piecemask().pieces_of_colour(!self.side) & self.data.piecemask().queens())
+                .into_iter()
+                .chain(self.data.piecemask().pieces_of_colour(!self.side) & self.data.piecemask().rooks())
+                .chain(self.data.piecemask().pieces_of_colour(!self.side) & self.data.piecemask().bishops())
+                .chain(self.data.piecemask().pieces_of_colour(!self.side) & self.data.piecemask().knights())
+                .chain(self.data.piecemask().pieces_of_colour(!self.side) & self.data.piecemask().pawns());
+
+            for victim in victims {
+                find_attackers(self.square_of_piece(victim));
+            }
+
+            self.generate_pawn_enpassant(v, &pininfo);
+        };
 
         // Pawns.
         for pawn in self.data.piecemask().pawns().and(Bitlist::mask_from_colour(self.side)) {

@@ -332,8 +332,21 @@ impl<'a> Search<'a> {
             }
         }
 
-        let mut index = 0;
-        board.generate_captures_incremental(|m| {
+        let mut moves = ArrayVec::new();
+        board.generate_captures(&mut moves);
+
+        let mut moves = moves
+            .into_iter()
+            .map(|m| (m, MoveOrder::classify(board, self.history, self.conthist, None, None, None, m)))
+            .collect::<ArrayVec<[(Move, MoveOrder); 256]>>();
+
+        moves.sort_by_key(|(_, order)| *order);
+
+        for (index, (m, order)) in moves.into_iter().enumerate() {
+            if matches!(order, MoveOrder::BadCapture(_, _)) {
+                break;
+            }
+
             self.qnodes += 1;
             if alpha == beta - 1 {
                 self.zw_qnodes += 1;
@@ -346,9 +359,9 @@ impl<'a> Search<'a> {
             best_score = best_score.max(score);
 
             if score >= beta {
-                self.q_beta_cutoff_index += index;
+                self.q_beta_cutoff_index += index as u64;
                 self.q_beta_cutoffs += 1;
-                return false;
+                return score;
             }
 
             if score > alpha {
@@ -359,11 +372,7 @@ impl<'a> Search<'a> {
                     pv.push(m);
                 }
             }
-
-            index += 1;
-
-            true
-        });
+        }
 
         best_score
     }
