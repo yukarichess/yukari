@@ -494,7 +494,7 @@ impl<'a> Search<'a> {
         if excluded_move.is_none()
             && alpha == beta - 1
             && !board.in_check()
-            && depth <= 3
+            && depth <= 4
             && alpha.abs() < 2000
             && eval_int + razor_margin <= alpha
         {
@@ -620,7 +620,7 @@ impl<'a> Search<'a> {
                     let score =
                         self.search(board, singular_depth, singular_beta - 1, singular_beta, pv, ply, keystack, Some(m));
 
-                    // Another move failed high, so this node is very good; prune.
+                    // Multicut: another move failed high, so this node is very good; prune.
                     if score >= singular_beta && singular_beta >= beta {
                         keystack.pop();
                         self.eval.pop();
