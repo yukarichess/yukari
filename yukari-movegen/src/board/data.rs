@@ -479,51 +479,32 @@ impl BoardData {
 
     /// Extend or remove slider attacks to a square.
     fn update_sliders(&mut self, square: Square, add: bool, from_square: Option<Square>) {
-        let white_king = self.king_square(Colour::White);
-        let black_king = self.king_square(Colour::Black);
-        let sliders = self.bitlist[square] & (self.piecemask.bishops() | self.piecemask.rooks() | self.piecemask.queens());
+        // TODO: fix nnue
 
-        let square16x8 = Square16x8::from_square(square);
-        for piece in sliders {
-            let attacker = Square16x8::from_square(self.square_of_piece(piece));
-            let Some(direction) = attacker.direction(square16x8) else {
-                continue;
-            };
-            for dest in square16x8.ray_attacks(direction) {
-                if add {
-                    self.bitlist.add_piece(dest, piece);
-                    self.eval.add_threat(
-                        self.piece_from_bit(piece),
-                        self.square_of_piece(piece),
-                        dest,
-                        piece.colour(),
-                        self.colour_from_square(dest),
-                        white_king,
-                        black_king,
-                    );
-                } else {
-                    let to_colour = from_square.map_or_else(
-                        || self.colour_from_square(dest),
-                        |from_square| {
-                            if from_square == dest { self.colour_from_square(square) } else { self.colour_from_square(dest) }
-                        },
-                    );
-                    self.bitlist.remove_piece(dest, piece);
-                    self.eval.remove_threat(
-                        self.piece_from_bit(piece),
-                        self.square_of_piece(piece),
-                        dest,
-                        piece.colour(),
-                        to_colour,
-                        white_king,
-                        black_king,
-                    );
-                }
+        let mut rays = self.index.to_rays(square);
+        let valid_ray_extent = rays.occupied().mask_to_nearest();
 
-                if self.index[dest].is_some() {
-                    break;
-                }
-            }
-        }
+        // 1. Detect all eligible sliders that can see the focus square.
+
+        let nearest = rays.occupied().nearest();
+        let sliders = rays.sliders(&self.piecemask);
+        let visible_sliders = nearest & sliders;
+
+        // 2. Broadcast slider information across their rays.
+
+        rays.mask(visible_sliders);
+        rays.ray_broadcast();
+
+        // 3. Rotate slider information by 180 degrees.
+
+        rays.rotate_180();
+
+        // 4. Mask slider information to valid ray extent.
+
+        rays.mask(valid_ray_extent);
+
+        // 5. Apply slider information to attack tables.
+
+        self.bitlist ^= rays.to_mailbox(square).to_bitlist_array();
     }
 }
