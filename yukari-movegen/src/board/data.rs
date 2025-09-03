@@ -357,6 +357,22 @@ impl BoardData {
         self.eval.get(self.piecemask().occupied().count_ones() as usize, colour)
     }
 
+    fn slow_attacks_to_square(&self, sq: Square) -> Bitlist {
+        let rays = self.index.to_rays(sq);
+        let nearest = rays.occupied().nearest();
+        let attackers = rays.attackers(&self.piecemask);
+        let nearest_attackers = nearest & attackers;
+        let mut nearest_attackers = nearest_attackers.into_inner();
+        let mut bitlist = Bitlist::new();
+        while nearest_attackers != 0 {
+            let square = unsafe { Square::from_u8_unchecked(nearest_attackers.trailing_zeros() as u8) };
+            let Some(index) = rays[square] else { unreachable!() };
+            bitlist |= Bitlist::from(index);
+            nearest_attackers &= nearest_attackers - 1;
+        }
+        bitlist
+    }
+
     /// Rebuild the attack set for the board.
     pub fn rebuild_attacks(&mut self) {
         for square in 0_u8..64 {
@@ -435,7 +451,6 @@ impl BoardData {
             for dir in DIRS {
                 leap(&mut self.bitlist, &mut self.eval, &self.index, dir);
             }
-            return;
         }
         if piece == Piece::King {
             const DIRS: [Direction; 8] = [
@@ -451,23 +466,23 @@ impl BoardData {
             for dir in DIRS {
                 leap(&mut self.bitlist, &mut self.eval, &self.index, dir);
             }
-            return;
         }
         if piece == Piece::Bishop || piece == Piece::Queen {
             slide(&mut self.bitlist, &mut self.eval, &self.index, Direction::NorthEast);
             slide(&mut self.bitlist, &mut self.eval, &self.index, Direction::SouthEast);
             slide(&mut self.bitlist, &mut self.eval, &self.index, Direction::SouthWest);
             slide(&mut self.bitlist, &mut self.eval, &self.index, Direction::NorthWest);
-            if piece == Piece::Bishop {
-                return;
-            }
         }
         if piece == Piece::Rook || piece == Piece::Queen {
             slide(&mut self.bitlist, &mut self.eval, &self.index, Direction::North);
             slide(&mut self.bitlist, &mut self.eval, &self.index, Direction::East);
             slide(&mut self.bitlist, &mut self.eval, &self.index, Direction::South);
             slide(&mut self.bitlist, &mut self.eval, &self.index, Direction::West);
-            return;
+        }
+
+        for square in 0..64 {
+            let square = unsafe { Square::from_u8_unchecked(square) };
+            self.bitlist[square] = self.slow_attacks_to_square(square);
         }
 
         debug_assert!(

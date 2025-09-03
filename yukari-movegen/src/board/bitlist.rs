@@ -1,7 +1,7 @@
 use std::{
     fmt::Debug,
     iter::FusedIterator,
-    ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, Index, Not},
+    ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, Index, IndexMut, Not},
 };
 
 use crate::{board::index::PieceIndex, colour::Colour, square::Square};
@@ -210,6 +210,15 @@ impl Index<Square> for BitlistArray {
         // The valid range of a `Square` is 0-63, matching the internal array, so this never panics.
         #[allow(clippy::indexing_slicing)]
         let result = &self.0[usize::from(index.into_inner())];
+        result
+    }
+}
+
+impl IndexMut<Square> for BitlistArray {
+    fn index_mut(&mut self, index: Square) -> &mut Self::Output {
+        // The valid range of a `Square` is 0-63, matching the internal array, so this never panics.
+        #[allow(clippy::indexing_slicing)]
+        let result = &mut self.0[usize::from(index.into_inner())];
         result
     }
 }

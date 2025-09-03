@@ -1,7 +1,7 @@
 use std::{
     convert::TryFrom,
     num::NonZeroU8,
-    ops::{Index, IndexMut},
+    ops::{BitAnd, Index, IndexMut},
 };
 
 use crate::{Piece, board::piecemask::Piecemask, colour::Colour, square::Square};
@@ -222,6 +222,14 @@ pub struct PieceRays([Option<Piece>; 64]);
 #[repr(transparent)]
 pub struct RayMask(u64);
 
+impl BitAnd for RayMask {
+    type Output = Self;
+
+    fn bitand(self, rhs: Self) -> Self::Output {
+        Self(self.0 & rhs.0)
+    }
+}
+
 impl RayMask {
     pub const fn mask_to_nearest(self) -> Self {
         let o = self.0 | 0x8181_8181_8181_8181;
@@ -230,5 +238,9 @@ impl RayMask {
 
     pub const fn nearest(self) -> Self {
         Self(self.0 & self.mask_to_nearest().0)
+    }
+
+    pub const fn into_inner(self) -> u64 {
+        self.0
     }
 }
