@@ -10,7 +10,7 @@ use crate::{
     File,
     colour::Colour,
     piece::Piece,
-    square::{Direction, Square, Square16x8},
+    square::{Direction, Square},
 };
 
 #[allow(clippy::module_name_repetitions)]
@@ -479,8 +479,8 @@ impl BoardData {
 
     /// Extend or remove slider attacks to a square.
     fn update_sliders(&mut self, square: Square, add: bool, from_square: Option<Square>) {
-        // TODO: fix nnue
-
+        let white_king = self.king_square(Colour::White);
+        let black_king = self.king_square(Colour::Black);
         let mut rays = self.index.to_rays(square);
         let valid_ray_extent = rays.occupied().mask_to_nearest();
 
@@ -503,7 +503,49 @@ impl BoardData {
 
         rays.mask(valid_ray_extent);
 
-        // 5. Apply slider information to attack tables.
+        // 5. Apply slider information to NNUE threat inputs.
+
+        let perm = square.ray_perm();
+
+        for i in 0_u8..64 {
+            if i.trailing_zeros() >= 3 {
+                continue;
+            }
+            let Some(dest) = perm[i as usize] else { continue };
+            let i = unsafe { Square::from_u8_unchecked(i) };
+            let Some(piece) = rays[i] else { continue };
+
+            if add {
+                self.eval.add_threat(
+                    self.piece_from_bit(piece),
+                    self.square_of_piece(piece),
+                    dest,
+                    piece.colour(),
+                    self.colour_from_square(dest),
+                    white_king,
+                    black_king,
+                );
+            } else {
+                let to_colour = from_square.map_or_else(
+                    || self.colour_from_square(dest),
+                    |from_square| {
+                        if from_square == dest { self.colour_from_square(square) } else { self.colour_from_square(dest) }
+                    },
+                );
+
+                self.eval.remove_threat(
+                    self.piece_from_bit(piece),
+                    self.square_of_piece(piece),
+                    dest,
+                    piece.colour(),
+                    to_colour,
+                    white_king,
+                    black_king,
+                );
+            }
+        }
+
+        // 6. Apply slider information to attack tables.
 
         self.bitlist ^= rays.to_mailbox(square).to_bitlist_array();
     }

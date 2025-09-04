@@ -1,7 +1,7 @@
 use std::ops::Not;
 
 /// A piece colour.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Colour {
     /// White pieces.
     White,
