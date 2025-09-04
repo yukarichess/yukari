@@ -1,3 +1,5 @@
+use std::arch::asm;
+
 use super::{
     bitlist::{Bitlist, BitlistArray},
     eval::Eval,
@@ -486,24 +488,34 @@ impl BoardData {
 
         // 1. Detect all eligible sliders that can see the focus square.
 
+        unsafe { asm!("// 1 start"); }
+
         let nearest = rays.occupied().nearest();
         let sliders = rays.sliders(&self.piecemask);
         let visible_sliders = nearest & sliders;
 
         // 2. Broadcast slider information across their rays.
 
+        unsafe { asm!("// 2 start"); }
+
         rays.mask(visible_sliders);
         rays.ray_broadcast();
 
         // 3. Rotate slider information by 180 degrees.
 
+        unsafe { asm!("// 3 start"); }
+
         rays.rotate_180();
 
         // 4. Mask slider information to valid ray extent.
 
-        rays.mask(valid_ray_extent);
+        unsafe { asm!("// 4 start"); }
+
+        rays.mask(valid_ray_extent.without_knights());
 
         // 5. Apply slider information to NNUE threat inputs.
+
+        unsafe { asm!("// 5 start"); }
 
         let perm = square.ray_perm();
 
@@ -546,6 +558,8 @@ impl BoardData {
         }
 
         // 6. Apply slider information to attack tables.
+
+        unsafe { asm!("// 6 start"); }
 
         self.bitlist ^= rays.to_mailbox(square).to_bitlist_array();
     }

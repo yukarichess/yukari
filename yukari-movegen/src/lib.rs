@@ -1,5 +1,5 @@
 #![warn(clippy::pedantic, clippy::nursery, clippy::perf, clippy::style)]
-#![feature(portable_simd)]
+#![feature(portable_simd, pointer_is_aligned_to)]
 
 mod board;
 mod chessmove;

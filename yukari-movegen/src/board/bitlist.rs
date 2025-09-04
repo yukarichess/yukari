@@ -104,6 +104,10 @@ impl Bitlist {
     pub const fn invert(self) -> Self {
         Self(!self.0)
     }
+
+    pub const fn into_inner(self) -> u32 {
+        self.0
+    }
 }
 
 impl From<PieceIndex> for Bitlist {

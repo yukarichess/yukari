@@ -27,6 +27,18 @@ impl Piecemask {
         self.empty().invert()
     }
 
+    pub const fn pbq(&self) -> Bitlist {
+        self.pbq
+    }
+
+    pub const fn nbk(&self) -> Bitlist {
+        self.nbk
+    }
+
+    pub const fn rqk(&self) -> Bitlist {
+        self.rqk
+    }
+
     /// Return a bitlist of all pawns.
     pub const fn pawns(&self) -> Bitlist {
         self.pbq.and(self.nbk.invert()).and(self.rqk.invert())
