@@ -267,10 +267,7 @@ impl PieceIndexRays {
 
     // works; "basically optimal" - lily
     pub fn mask(&mut self, mask: RayMask) {
-        let ptr = (&raw mut self.0).cast::<[i8; 64]>();
-        let x = unsafe { ptr.read_unaligned() };
-        let x = mask.0.select(i8x64::from_array(x), i8x64::splat(0)).to_array();
-        unsafe { ptr.write_unaligned(x) };
+        self.0 = mask.0.select(self.0, u8x64::splat(0));
     }
 
     // works
