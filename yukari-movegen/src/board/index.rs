@@ -1,5 +1,5 @@
 use std::{
-    convert::TryFrom, mem::transmute, num::NonZeroU8, ops::{BitAnd, Index, IndexMut}, simd::{mask8x64, u8x64}
+    convert::TryFrom, num::NonZeroU8, ops::{BitAnd, Index, IndexMut}, simd::{cmp::SimdPartialEq, i8x64, mask8x64, simd_swizzle, u64x8, u8x64}
 };
 
 use crate::{
@@ -151,14 +151,14 @@ impl Index<Square> for PieceIndexRays {
 
     fn index(&self, index: Square) -> &Self::Output {
         let x = &self.0[usize::from(index.into_inner())];
-        unsafe { std::mem::transmute(x) }
+        unsafe { &*std::ptr::from_ref(x).cast() }
     }
 }
 
 impl IndexMut<Square> for PieceIndexRays {
     fn index_mut(&mut self, index: Square) -> &mut Self::Output {
         let x = &mut self.0[usize::from(index.into_inner())];
-        unsafe { std::mem::transmute(x) }
+        unsafe { &mut *std::ptr::from_mut(x).cast() }
     }
 }
 
@@ -236,14 +236,7 @@ impl PieceIndexRays {
     }
 
     pub fn occupied(&self) -> RayMask {
-        let mut mask = RayMask(mask8x64::splat(false));
-        for square in 0..64 {
-            let sq = unsafe { Square::from_u8_unchecked(square) };
-            if self[sq].is_some() {
-                mask.0.set(square as usize, true);
-            }
-        }
-        mask
+        RayMask(self.0.simd_ne(u8x64::splat(0)))
     }
 
     pub fn pieces_of_colour(&self, colour: Colour) -> RayMask {
@@ -259,13 +252,10 @@ impl PieceIndexRays {
         mask
     }
 
+    // "basically optimal" - lily
     pub fn mask(&mut self, mask: RayMask) {
-        for square in 0..64 {
-            let sq = unsafe { Square::from_u8_unchecked(square) };
-            if !mask.nth(square as usize) {
-                self[sq] = None;
-            }
-        }
+        let this = unsafe { &mut *(&raw mut self.0).cast::<[i8; 64]>() };
+        *this = mask.0.select::<i8>(i8x64::from_array(*this), i8x64::splat(0)).to_array();
     }
 
     pub fn ray_broadcast(&mut self) {
@@ -285,12 +275,10 @@ impl PieceIndexRays {
         }
     }
 
+
     pub fn rotate_180(&mut self) {
-        for square in 0..32 {
-            let tmp = self.0[32 + square];
-            self.0[32 + square] = self.0[square];
-            self.0[square] = tmp;
-        }
+        let this = unsafe { &mut *(&raw mut self.0).cast::<[u64; 8]>() };
+        *this = simd_swizzle!(u64x8::from_array(*this), [4, 5, 6, 7, 0, 1, 2, 3]).to_array();
     }
 
     pub fn to_mailbox(&self, square: Square) -> PieceIndexArray {
