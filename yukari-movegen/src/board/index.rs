@@ -272,13 +272,12 @@ impl PieceIndexRays {
 
     // works
     pub fn ray_broadcast(&mut self) {
-        #[allow(clippy::cast_ptr_alignment, reason = "self is 64-byte aligned")]
-        let rays = unsafe { &mut *(&raw mut self.0).cast::<[u64; 8]>() };
-        for ray in rays {
-            *ray = ray.wrapping_mul(0x0101_0101_0101_0101);
-            *ray >>= 56;
-            *ray = ray.wrapping_mul(0x0101_0101_0101_0101);
-        }
+        let rays = unsafe { std::mem::transmute::<[u8; 64], [u64; 8]>(self.0.to_array()) };
+        let mut rays = u64x8::from_array(rays);
+        rays *= u64x8::splat(0x0101_0101_0101_0101);
+        rays >>= 56;
+        rays *= u64x8::splat(0x0101_0101_0101_0101);
+        self.0 = u8x64::from_array(unsafe { std::mem::transmute::<[u64; 8], [u8; 64]>(rays.to_array()) });
     }
 
     // works
