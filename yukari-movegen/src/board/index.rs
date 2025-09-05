@@ -188,6 +188,33 @@ static SLIDER_LUT: [u8; 64] = [
     0, DIAG, DIAG, DIAG, DIAG, DIAG, DIAG, DIAG, // NW
 ];
 
+const NONE: u8 = unsafe { std::mem::transmute::<Option<Piece>, u8>(None) };
+const B: u8 = unsafe { std::mem::transmute::<Option<Piece>, u8>(Some(Piece::Bishop)) };
+const R: u8 = unsafe { std::mem::transmute::<Option<Piece>, u8>(Some(Piece::Rook)) };
+const Q: u8 = unsafe { std::mem::transmute::<Option<Piece>, u8>(Some(Piece::Queen)) };
+
+static ROOK_BISHOP_MASK: [u8; 64] = [
+    NONE, R, R, R, R, R, R, R,  // N
+    NONE, B, B, B, B, B, B, B,  // NE
+    NONE, R, R, R, R, R, R, R,  // E
+    NONE, B, B, B, B, B, B, B,  // SE
+    NONE, R, R, R, R, R, R, R,  // S
+    NONE, B, B, B, B, B, B, B,  // SW
+    NONE, R, R, R, R, R, R, R,  // W
+    NONE, B, B, B, B, B, B, B,  // NW
+];
+
+static QUEEN_MASK: [u8; 64] = [
+    NONE, Q, Q, Q, Q, Q, Q, Q,  // N
+    NONE, Q, Q, Q, Q, Q, Q, Q,  // NE
+    NONE, Q, Q, Q, Q, Q, Q, Q,  // E
+    NONE, Q, Q, Q, Q, Q, Q, Q,  // SE
+    NONE, Q, Q, Q, Q, Q, Q, Q,  // S
+    NONE, Q, Q, Q, Q, Q, Q, Q,  // SW
+    NONE, Q, Q, Q, Q, Q, Q, Q,  // W
+    NONE, Q, Q, Q, Q, Q, Q, Q,  // NW
+];
+
 impl PieceIndexRays {
     // works
     pub fn to_piece_rays(&self, piecemasks: &Piecemask) -> PieceRays {
@@ -211,21 +238,12 @@ impl PieceIndexRays {
         mask
     }
 
-    // simd impl is wrong
+    // works
     pub fn sliders(&self, piecemasks: &Piecemask) -> RayMask {
-        let mut mask = RayMask(mask8x64::splat(false));
         let piece_rays = self.to_piece_rays(piecemasks);
-        for square in 0..64 {
-            let sq = unsafe { Square::from_u8_unchecked(square) };
-            let Some(index) = self[sq] else { continue };
-            let Some(piece) = piece_rays[sq] else { continue };
-            let colour = index.colour();
-            let piece = piece as usize + if piece == Piece::Pawn { colour as usize } else { 1 };
-            let piece = 1 << piece;
-            let valid = (SLIDER_LUT[square as usize] & piece) == piece;
-            mask.0.set(square as usize, valid);
-        }
-        mask
+        let rook_bishop_mask = u8x64::from_array(ROOK_BISHOP_MASK);
+        let queen_mask = u8x64::from_array(QUEEN_MASK);
+        RayMask(piece_rays.0.simd_eq(rook_bishop_mask) | piece_rays.0.simd_eq(queen_mask))
     }
 
     // works
@@ -304,7 +322,7 @@ impl IndexMut<Square> for PieceRays {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 #[repr(transparent)]
 pub struct RayMask(mask8x64);
 
