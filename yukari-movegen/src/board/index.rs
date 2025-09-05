@@ -193,12 +193,12 @@ static SLIDER_LUT: [u8; 64] = [
 
 impl PieceIndexRays {
     pub fn to_piece_rays(&self, piecemasks: &Piecemask) -> PieceRays {
-        let mut rays = PieceRays([None; 64]);
+        let mut rays = PieceRays(u8x64::splat(0));
 
         for square in 0..64 {
             let sq = unsafe { Square::from_u8_unchecked(square) };
             if let Some(index) = self[sq] {
-                rays.0[square as usize] = piecemasks.piece(index);
+                rays[sq] = piecemasks.piece(index);
             }
         }
 
@@ -239,6 +239,7 @@ impl PieceIndexRays {
         RayMask(self.0.simd_ne(u8x64::splat(0)))
     }
 
+    // unused, so can't verify correctness
     pub fn pieces_of_colour(&self, colour: Colour) -> RayMask {
         let mut mask = RayMask(mask8x64::splat(false));
         for square in 0..64 {
@@ -258,6 +259,7 @@ impl PieceIndexRays {
         *this = mask.0.select::<i8>(i8x64::from_array(*this), i8x64::splat(0)).to_array();
     }
 
+    // lily's multiplication impl is wrong
     pub fn ray_broadcast(&mut self) {
         for ray in 0..8 {
             let mut possible_index = None;
@@ -274,7 +276,6 @@ impl PieceIndexRays {
             }
         }
     }
-
 
     pub fn rotate_180(&mut self) {
         let this = unsafe { &mut *(&raw mut self.0).cast::<[u64; 8]>() };
@@ -298,7 +299,23 @@ impl PieceIndexRays {
 /// A `Square` -> `Piece` mapping in ray-space.
 #[derive(Clone)]
 #[repr(transparent)]
-pub struct PieceRays([Option<Piece>; 64]);
+pub struct PieceRays(u8x64);
+
+impl Index<Square> for PieceRays {
+    type Output = Option<Piece>;
+
+    fn index(&self, index: Square) -> &Self::Output {
+        let x = &self.0[usize::from(index.into_inner())];
+        unsafe { &*std::ptr::from_ref(x).cast() }
+    }
+}
+
+impl IndexMut<Square> for PieceRays {
+    fn index_mut(&mut self, index: Square) -> &mut Self::Output {
+        let x = &mut self.0[usize::from(index.into_inner())];
+        unsafe { &mut *std::ptr::from_mut(x).cast() }
+    }
+}
 
 #[derive(Clone, Copy)]
 #[repr(transparent)]
