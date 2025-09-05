@@ -189,18 +189,10 @@ static SLIDER_LUT: [u8; 64] = [
 ];
 
 impl PieceIndexRays {
-    // unused, so can't verify correctness
+    // works
     pub fn to_piece_rays(&self, piecemasks: &Piecemask) -> PieceRays {
-        let mut rays = PieceRays(u8x64::splat(0));
-
-        for square in 0..64 {
-            let sq = unsafe { Square::from_u8_unchecked(square) };
-            if let Some(index) = self[sq] {
-                rays[sq] = piecemasks.piece(index);
-            }
-        }
-
-        rays
+        let pieces = piecemasks.into_inner().resize::<64>(6);
+        PieceRays(pieces.swizzle_dyn(self.0 - u8x64::splat(1)))
     }
 
     // no current simd impl

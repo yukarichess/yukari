@@ -99,4 +99,8 @@ impl Piecemask {
     pub fn remove_piece(&mut self, index: PieceIndex) {
         self.0[index.into_inner() as usize] = PIECE_NONE;
     }
+
+    pub fn into_inner(&self) -> u8x32 {
+        self.0
+    }
 }
