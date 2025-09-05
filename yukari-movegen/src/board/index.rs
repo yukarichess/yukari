@@ -104,18 +104,12 @@ impl PieceIndexArray {
     }
 
     /// Remap the array into ray-space for `square`.
+    // works
     pub fn to_rays(&self, square: Square) -> PieceIndexRays {
-        let mut rays = PieceIndexRays(u8x64::splat(0));
+        let this = unsafe { std::mem::transmute::<[Option<PieceIndex>; 64], u8x64>(self.0) };
         let perm = square.ray_perm();
-
-        for square in 0..64 {
-            let sq = unsafe { Square::from_u8_unchecked(square) };
-            if let Some(perm_square) = perm[square as usize] {
-                rays[sq] = self[perm_square];
-            }
-        }
-
-        rays
+        let perm = unsafe { std::mem::transmute::<[Option<Square>; 64], u8x64>(*perm) };
+        PieceIndexRays(this.swizzle_dyn(perm - u8x64::splat(1)))
     }
 
     pub fn to_bitlist_array(&self) -> BitlistArray {
@@ -268,17 +262,15 @@ impl PieceIndexRays {
         unsafe { ptr.write_unaligned(x) };
     }
 
-    // multiplication impl is wrong
+    // works
     pub fn ray_broadcast(&mut self) {
-        let mut rays = self.0.to_array();
-        let (ray_chunks, []) = rays.as_chunks_mut::<8>() else { unreachable!() };
-        for ray in ray_chunks {
-            let ray_vec = u8x8::from_array(*ray);
-            let valid = ray_vec.simd_gt(u8x8::splat(0)) & mask8x8::from_bitmask(0xFE);
-            let possible_index = valid.first_set().map_or(0, |i| ray_vec[i]);
-            *ray = u8x8::splat(possible_index).to_array();
+        #[allow(clippy::cast_ptr_alignment, reason = "self is 64-byte aligned")]
+        let rays = unsafe { &mut *(&raw mut self.0).cast::<[u64; 8]>() };
+        for ray in rays {
+            *ray *= 0x0101_0101_0101_0101;
+            *ray >>= 56;
+            *ray *= 0x0101_0101_0101_0101;
         }
-        self.0 = u8x64::from(rays);
     }
 
     // works
@@ -291,16 +283,10 @@ impl PieceIndexRays {
 
     // simd impl is wrong
     pub fn to_mailbox(&self, square: Square) -> PieceIndexArray {
-        let mut mailbox = PieceIndexArray([None; 64]);
         let bperm = square.ray_bperm();
-
-        for square in 0..64 {
-            if let Some(bperm_square) = bperm[square] {
-                mailbox.0[square] = self[bperm_square];
-            }
-        }
-
-        mailbox
+        let bperm = unsafe { std::mem::transmute::<[Option<Square>; 64], u8x64>(*bperm) };
+        let result = self.0.swizzle_dyn(bperm - u8x64::splat(1));
+        PieceIndexArray(unsafe { std::mem::transmute::<u8x64, [Option<PieceIndex>; 64]>(result) })
     }
 }
 
