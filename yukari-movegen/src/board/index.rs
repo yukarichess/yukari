@@ -1,7 +1,5 @@
 use std::{
-    convert::TryFrom,
-    num::NonZeroU8,
-    ops::{BitAnd, Index, IndexMut}, simd::mask8x64,
+    convert::TryFrom, mem::transmute, num::NonZeroU8, ops::{BitAnd, Index, IndexMut}, simd::{mask8x64, u8x64}
 };
 
 use crate::{
@@ -104,12 +102,13 @@ impl PieceIndexArray {
 
     /// Remap the array into ray-space for `square`.
     pub fn to_rays(&self, square: Square) -> PieceIndexRays {
-        let mut rays = PieceIndexRays([None; 64]);
+        let mut rays = PieceIndexRays(u8x64::splat(0));
         let perm = square.ray_perm();
 
         for square in 0..64 {
-            if let Some(perm_square) = perm[square] {
-                rays.0[square] = self[perm_square];
+            let sq = unsafe { Square::from_u8_unchecked(square) };
+            if let Some(perm_square) = perm[square as usize] {
+                rays[sq] = self[perm_square];
             }
         }
 
@@ -145,19 +144,21 @@ impl IndexMut<Square> for PieceIndexArray {
 /// A `Square` -> `PieceIndex` mapping in ray-space.
 #[derive(Clone)]
 #[repr(transparent)]
-pub struct PieceIndexRays([Option<PieceIndex>; 64]);
+pub struct PieceIndexRays(u8x64);
 
 impl Index<Square> for PieceIndexRays {
     type Output = Option<PieceIndex>;
 
     fn index(&self, index: Square) -> &Self::Output {
-        &self.0[usize::from(index.into_inner())]
+        let x = &self.0[usize::from(index.into_inner())];
+        unsafe { std::mem::transmute(x) }
     }
 }
 
 impl IndexMut<Square> for PieceIndexRays {
     fn index_mut(&mut self, index: Square) -> &mut Self::Output {
-        &mut self.0[usize::from(index.into_inner())]
+        let x = &mut self.0[usize::from(index.into_inner())];
+        unsafe { std::mem::transmute(x) }
     }
 }
 
@@ -195,8 +196,9 @@ impl PieceIndexRays {
         let mut rays = PieceRays([None; 64]);
 
         for square in 0..64 {
-            if let Some(index) = self.0[square] {
-                rays.0[square] = piecemasks.piece(index);
+            let sq = unsafe { Square::from_u8_unchecked(square) };
+            if let Some(index) = self[sq] {
+                rays.0[square as usize] = piecemasks.piece(index);
             }
         }
 
@@ -206,13 +208,14 @@ impl PieceIndexRays {
     pub fn attackers(&self, piecemasks: &Piecemask) -> RayMask {
         let mut mask = RayMask(mask8x64::splat(false));
         for square in 0..64 {
-            let Some(index) = self.0[square] else { continue };
+            let sq = unsafe { Square::from_u8_unchecked(square) };
+            let Some(index) = self[sq] else { continue };
             let Some(piece) = piecemasks.piece(index) else { unreachable!() };
             let colour = index.colour();
             let piece = piece as usize + if piece == Piece::Pawn { colour as usize } else { 1 };
             let piece = 1 << piece;
-            let valid = (ATTACKER_LUT[square] & piece) == piece;
-            mask.0.set(square, valid);
+            let valid = (ATTACKER_LUT[square as usize] & piece) == piece;
+            mask.0.set(square as usize, valid);
         }
         mask
     }
@@ -220,13 +223,14 @@ impl PieceIndexRays {
     pub fn sliders(&self, piecemasks: &Piecemask) -> RayMask {
         let mut mask = RayMask(mask8x64::splat(false));
         for square in 0..64 {
-            let Some(index) = self.0[square] else { continue };
+            let sq = unsafe { Square::from_u8_unchecked(square) };
+            let Some(index) = self[sq] else { continue };
             let Some(piece) = piecemasks.piece(index) else { unreachable!() };
             let colour = index.colour();
             let piece = piece as usize + if piece == Piece::Pawn { colour as usize } else { 1 };
             let piece = 1 << piece;
-            let valid = (SLIDER_LUT[square] & piece) == piece;
-            mask.0.set(square, valid);
+            let valid = (SLIDER_LUT[square as usize] & piece) == piece;
+            mask.0.set(square as usize, valid);
         }
         mask
     }
@@ -234,8 +238,9 @@ impl PieceIndexRays {
     pub fn occupied(&self) -> RayMask {
         let mut mask = RayMask(mask8x64::splat(false));
         for square in 0..64 {
-            if self.0[square].is_some() {
-                mask.0.set(square, true);
+            let sq = unsafe { Square::from_u8_unchecked(square) };
+            if self[sq].is_some() {
+                mask.0.set(square as usize, true);
             }
         }
         mask
@@ -244,10 +249,11 @@ impl PieceIndexRays {
     pub fn pieces_of_colour(&self, colour: Colour) -> RayMask {
         let mut mask = RayMask(mask8x64::splat(false));
         for square in 0..64 {
-            if let Some(index) = self.0[square]
+            let sq = unsafe { Square::from_u8_unchecked(square) };
+            if let Some(index) = self[sq]
                 && index.colour() == colour
             {
-                mask.0.set(square, true);
+                mask.0.set(square as usize, true);
             }
         }
         mask
@@ -255,8 +261,9 @@ impl PieceIndexRays {
 
     pub fn mask(&mut self, mask: RayMask) {
         for square in 0..64 {
-            if !mask.nth(square) {
-                self.0[square] = None;
+            let sq = unsafe { Square::from_u8_unchecked(square) };
+            if !mask.nth(square as usize) {
+                self[sq] = None;
             }
         }
     }
@@ -265,11 +272,13 @@ impl PieceIndexRays {
         for ray in 0..8 {
             let mut possible_index = None;
             for hop in 1..8 {
-                if let Some(index) = self.0[8 * ray + hop] {
+                let index = unsafe { std::mem::transmute::<u8, Option<PieceIndex>>(self.0[8 * ray + hop]) };
+                if let Some(index) = index {
                     possible_index = Some(index);
                     break;
                 }
             }
+            let possible_index = unsafe { std::mem::transmute::<Option<PieceIndex>, u8>(possible_index) };
             for hop in 1..8 {
                 self.0[8 * ray + hop] = possible_index;
             }
@@ -278,7 +287,9 @@ impl PieceIndexRays {
 
     pub fn rotate_180(&mut self) {
         for square in 0..32 {
-            self.0.swap(square, 32 + square);
+            let tmp = self.0[32 + square];
+            self.0[32 + square] = self.0[square];
+            self.0[square] = tmp;
         }
     }
 
