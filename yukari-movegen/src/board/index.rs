@@ -2,7 +2,7 @@ use std::{
     convert::TryFrom,
     num::NonZeroU8,
     ops::{BitAnd, Index, IndexMut},
-    simd::{cmp::{SimdPartialEq, SimdPartialOrd}, i8x64, mask8x32, mask8x64, mask8x8, simd_swizzle, u64x8, u8x32, u8x64, u8x8},
+    simd::{cmp::SimdPartialEq, mask8x64, u64x8, u8x64},
 };
 
 use crate::{

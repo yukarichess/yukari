@@ -1,7 +1,7 @@
 use std::{
     fmt::Debug,
     iter::FusedIterator,
-    ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Index, Not},
+    ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Index, Not}, simd::u32x64,
 };
 
 use crate::{board::index::PieceIndex, colour::Colour, square::Square};
@@ -205,7 +205,7 @@ impl FusedIterator for BitlistIter {}
 #[allow(clippy::module_name_repetitions)]
 #[derive(Clone, PartialEq, Eq)]
 #[repr(transparent)]
-pub struct BitlistArray([Bitlist; 64]);
+pub struct BitlistArray(u32x64);
 
 impl Debug for BitlistArray {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -228,7 +228,7 @@ impl Index<Square> for BitlistArray {
         // The valid range of a `Square` is 0-63, matching the internal array, so this never panics.
         #[allow(clippy::indexing_slicing)]
         let result = &self.0[usize::from(index.into_inner())];
-        result
+        unsafe { &*std::ptr::from_ref(result).cast() }
     }
 }
 
@@ -240,36 +240,32 @@ impl Default for BitlistArray {
 
 impl BitXorAssign for BitlistArray {
     fn bitxor_assign(&mut self, rhs: Self) {
-        for square in 0..64 {
-            self.0[square] ^= rhs.0[square];
-        }
+        self.0 ^= rhs.0;
     }
 }
 
 impl BitlistArray {
     /// Create a `BitlistArray`.
     pub const fn new() -> Self {
-        Self([Bitlist::new(); 64])
+        Self(u32x64::splat(0))
     }
 
     /// Remove all attacks to a square.
     pub fn clear(&mut self, index: Square) {
-        self.0[usize::from(index.into_inner())] = Bitlist::new();
+        self.0[usize::from(index.into_inner())] = 0;
     }
 
     /// Add an attack to a square.
     pub fn add_piece(&mut self, square: Square, piece: PieceIndex) {
         let index = usize::from(square.into_inner());
         let piece = Bitlist::from(piece);
-        debug_assert!(!self.0[index].contains(piece), "attempted to add pre-existing piece attack on {square}");
-        self.0[index] |= piece;
+        self.0[index] |= piece.into_inner();
     }
 
     /// Remove an attack from a square.
     pub fn remove_piece(&mut self, square: Square, piece: PieceIndex) {
         let index = usize::from(square.into_inner());
         let piece = Bitlist::from(piece);
-        debug_assert!(self.0[index].contains(piece), "attempted to remove nonexistent piece attack on {square}");
-        self.0[index] &= !piece;
+        self.0[index] &= !piece.into_inner();
     }
 }

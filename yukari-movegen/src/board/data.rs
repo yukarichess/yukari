@@ -83,11 +83,9 @@ impl BoardData {
 
     /// Given a piece index, return its piece type.
     pub fn piece_from_bit(&self, bit: PieceIndex) -> Piece {
-        if let Some(piece) = self.piecemask.piece(bit) {
-            piece
-        } else {
+        self.piecemask.piece(bit).map_or_else(|| {
             panic!("piece index corresponds to invalid piece");
-        }
+        }, |piece| piece)
     }
 
     /// Given a square, return the piece type of it, if any.
