@@ -1,5 +1,8 @@
 use std::{
-    convert::TryFrom, num::NonZeroU8, ops::{BitAnd, Index, IndexMut}, simd::{cmp::SimdPartialEq, i8x64, mask8x32, mask8x64, simd_swizzle, u64x8, u8x32, u8x64}
+    convert::TryFrom,
+    num::NonZeroU8,
+    ops::{BitAnd, Index, IndexMut},
+    simd::{cmp::SimdPartialEq, i8x64, mask8x32, mask8x64, simd_swizzle, u8x32, u8x64, u64x8},
 };
 
 use crate::{
@@ -283,8 +286,10 @@ impl PieceIndexRays {
 
     // works
     pub fn rotate_180(&mut self) {
-        let this = unsafe { &mut *(&raw mut self.0).cast::<[u64; 8]>() };
-        *this = simd_swizzle!(u64x8::from_array(*this), [4, 5, 6, 7, 0, 1, 2, 3]).to_array();
+        let ptr = (&raw mut self.0).cast::<[u8; 64]>();
+        let x = unsafe { ptr.read_unaligned() };
+        let x = u8x64::from_array(x).rotate_elements_left::<32>().to_array();
+        unsafe { ptr.write_unaligned(x) };
     }
 
     // simd impl is wrong
