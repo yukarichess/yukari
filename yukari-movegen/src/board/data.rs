@@ -501,7 +501,7 @@ impl BoardData {
 
         // 4. Mask slider information to valid ray extent.
 
-        rays.mask(valid_ray_extent);
+        rays.mask(valid_ray_extent.without_knights());
 
         // 5. Apply slider information to NNUE threat inputs.
 

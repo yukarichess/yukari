@@ -2,7 +2,7 @@ use std::{
     convert::TryFrom,
     num::NonZeroU8,
     ops::{BitAnd, Index, IndexMut},
-    simd::{cmp::SimdPartialEq, i8x64, mask8x32, mask8x64, simd_swizzle, u8x32, u8x64, u64x8},
+    simd::{cmp::{SimdPartialEq, SimdPartialOrd}, i8x64, mask8x32, mask8x64, mask8x8, simd_swizzle, u64x8, u8x32, u8x64, u8x8},
 };
 
 use crate::{
@@ -262,26 +262,23 @@ impl PieceIndexRays {
 
     // works; "basically optimal" - lily
     pub fn mask(&mut self, mask: RayMask) {
-        let this = unsafe { &mut *(&raw mut self.0).cast::<[i8; 64]>() };
-        *this = mask.0.select::<i8>(i8x64::from_array(*this), i8x64::splat(0)).to_array();
+        let ptr = (&raw mut self.0).cast::<[i8; 64]>();
+        let x = unsafe { ptr.read_unaligned() };
+        let x = mask.0.select(i8x64::from_array(x), i8x64::splat(0)).to_array();
+        unsafe { ptr.write_unaligned(x) };
     }
 
     // multiplication impl is wrong
     pub fn ray_broadcast(&mut self) {
-        for ray in 0..8 {
-            let mut possible_index = None;
-            for hop in 1..8 {
-                let index = unsafe { std::mem::transmute::<u8, Option<PieceIndex>>(self.0[8 * ray + hop]) };
-                if let Some(index) = index {
-                    possible_index = Some(index);
-                    break;
-                }
-            }
-            let possible_index = unsafe { std::mem::transmute::<Option<PieceIndex>, u8>(possible_index) };
-            for hop in 1..8 {
-                self.0[8 * ray + hop] = possible_index;
-            }
+        let mut rays = self.0.to_array();
+        let (ray_chunks, []) = rays.as_chunks_mut::<8>() else { unreachable!() };
+        for ray in ray_chunks {
+            let ray_vec = u8x8::from_array(*ray);
+            let valid = ray_vec.simd_gt(u8x8::splat(0)) & mask8x8::from_bitmask(0xFE);
+            let possible_index = valid.first_set().map_or(0, |i| ray_vec[i]);
+            *ray = u8x8::splat(possible_index).to_array();
         }
+        self.0 = u8x64::from(rays);
     }
 
     // works
@@ -344,6 +341,10 @@ impl RayMask {
     pub fn mask_to_nearest(self) -> Self {
         let o = self.0 | mask8x64::from_bitmask(0x8181_8181_8181_8181);
         Self(o ^ mask8x64::from_bitmask(o.to_bitmask() - 0x0303_0303_0303_0303))
+    }
+
+    pub fn without_knights(self) -> Self {
+        Self(self.0 & mask8x64::from_bitmask(0xfefe_fefe_fefe_fefe))
     }
 
     pub fn nearest(self) -> Self {
