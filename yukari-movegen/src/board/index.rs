@@ -192,6 +192,7 @@ static SLIDER_LUT: [u8; 64] = [
 ];
 
 impl PieceIndexRays {
+    // works
     pub fn to_piece_rays(&self, piecemasks: &Piecemask) -> PieceRays {
         let pbq = mask8x32::from_bitmask(piecemasks.pbq().into_inner().into());
         let pbq = pbq.select(u8x32::splat(1), u8x32::splat(0));
@@ -201,9 +202,10 @@ impl PieceIndexRays {
         let rqk = rqk.select(u8x32::splat(4), u8x32::splat(0));
         let index_to_piecetype = pbq | nbk | rqk;
 
-        PieceRays(index_to_piecetype.resize::<64>(0xFF).swizzle_dyn(self.0))
+        PieceRays(index_to_piecetype.resize::<64>(0).swizzle_dyn(self.0 - u8x64::splat(1)))
     }
 
+    // no current simd impl
     pub fn attackers(&self, piecemasks: &Piecemask) -> RayMask {
         let mut mask = RayMask(mask8x64::splat(false));
         for square in 0..64 {
@@ -219,6 +221,7 @@ impl PieceIndexRays {
         mask
     }
 
+    // simd impl is wrong
     pub fn sliders(&self, piecemasks: &Piecemask) -> RayMask {
         let mut mask = RayMask(mask8x64::splat(false));
         for square in 0..64 {
@@ -234,6 +237,7 @@ impl PieceIndexRays {
         mask
     }
 
+    // works
     pub fn occupied(&self) -> RayMask {
         RayMask(self.0.simd_ne(u8x64::splat(0)))
     }
@@ -252,13 +256,13 @@ impl PieceIndexRays {
         mask
     }
 
-    // "basically optimal" - lily
+    // works; "basically optimal" - lily
     pub fn mask(&mut self, mask: RayMask) {
         let this = unsafe { &mut *(&raw mut self.0).cast::<[i8; 64]>() };
         *this = mask.0.select::<i8>(i8x64::from_array(*this), i8x64::splat(0)).to_array();
     }
 
-    // lily's multiplication impl is wrong
+    // multiplication impl is wrong
     pub fn ray_broadcast(&mut self) {
         for ray in 0..8 {
             let mut possible_index = None;
@@ -276,11 +280,13 @@ impl PieceIndexRays {
         }
     }
 
+    // works
     pub fn rotate_180(&mut self) {
         let this = unsafe { &mut *(&raw mut self.0).cast::<[u64; 8]>() };
         *this = simd_swizzle!(u64x8::from_array(*this), [4, 5, 6, 7, 0, 1, 2, 3]).to_array();
     }
 
+    // simd impl is wrong
     pub fn to_mailbox(&self, square: Square) -> PieceIndexArray {
         let mut mailbox = PieceIndexArray([None; 64]);
         let bperm = square.ray_bperm();
