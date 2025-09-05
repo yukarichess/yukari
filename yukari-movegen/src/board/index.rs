@@ -1,7 +1,7 @@
 use std::{
     convert::TryFrom,
     num::NonZeroU8,
-    ops::{BitAnd, Index, IndexMut},
+    ops::{BitAnd, Index, IndexMut}, simd::mask8x64,
 };
 
 use crate::{
@@ -204,7 +204,7 @@ impl PieceIndexRays {
     }
 
     pub fn attackers(&self, piecemasks: &Piecemask) -> RayMask {
-        let mut mask = RayMask(0);
+        let mut mask = RayMask(mask8x64::splat(false));
         for square in 0..64 {
             let Some(index) = self.0[square] else { continue };
             let Some(piece) = piecemasks.piece(index) else { unreachable!() };
@@ -212,13 +212,13 @@ impl PieceIndexRays {
             let piece = piece as usize + if piece == Piece::Pawn { colour as usize } else { 1 };
             let piece = 1 << piece;
             let valid = (ATTACKER_LUT[square] & piece) == piece;
-            mask.0 |= u64::from(valid) << square;
+            mask.0.set(square, valid);
         }
         mask
     }
 
     pub fn sliders(&self, piecemasks: &Piecemask) -> RayMask {
-        let mut mask = RayMask(0);
+        let mut mask = RayMask(mask8x64::splat(false));
         for square in 0..64 {
             let Some(index) = self.0[square] else { continue };
             let Some(piece) = piecemasks.piece(index) else { unreachable!() };
@@ -226,28 +226,28 @@ impl PieceIndexRays {
             let piece = piece as usize + if piece == Piece::Pawn { colour as usize } else { 1 };
             let piece = 1 << piece;
             let valid = (SLIDER_LUT[square] & piece) == piece;
-            mask.0 |= u64::from(valid) << square;
+            mask.0.set(square, valid);
         }
         mask
     }
 
     pub fn occupied(&self) -> RayMask {
-        let mut mask = RayMask(0);
+        let mut mask = RayMask(mask8x64::splat(false));
         for square in 0..64 {
             if self.0[square].is_some() {
-                mask.0 |= 1_u64 << square;
+                mask.0.set(square, true);
             }
         }
         mask
     }
 
     pub fn pieces_of_colour(&self, colour: Colour) -> RayMask {
-        let mut mask = RayMask(0);
+        let mut mask = RayMask(mask8x64::splat(false));
         for square in 0..64 {
             if let Some(index) = self.0[square]
                 && index.colour() == colour
             {
-                mask.0 |= 1_u64 << square;
+                mask.0.set(square, true);
             }
         }
         mask
@@ -303,7 +303,7 @@ pub struct PieceRays([Option<Piece>; 64]);
 
 #[derive(Clone, Copy)]
 #[repr(transparent)]
-pub struct RayMask(u64);
+pub struct RayMask(mask8x64);
 
 impl BitAnd for RayMask {
     type Output = Self;
@@ -314,20 +314,20 @@ impl BitAnd for RayMask {
 }
 
 impl RayMask {
-    pub const fn mask_to_nearest(self) -> Self {
-        let o = self.0 | 0x8181_8181_8181_8181;
-        Self(o ^ (o - 0x0303_0303_0303_0303))
+    pub fn mask_to_nearest(self) -> Self {
+        let o = self.0 | mask8x64::from_bitmask(0x8181_8181_8181_8181);
+        Self(o ^ mask8x64::from_bitmask(o.to_bitmask() - 0x0303_0303_0303_0303))
     }
 
-    pub const fn nearest(self) -> Self {
+    pub fn nearest(self) -> Self {
         Self(self.0 & self.mask_to_nearest().0)
     }
 
-    pub const fn nth(self, index: usize) -> bool {
-        (self.0 & (1_u64 << index)) != 0
+    pub fn nth(self, index: usize) -> bool {
+        self.0.test(index)
     }
 
-    pub const fn into_inner(self) -> u64 {
-        self.0
+    pub fn into_inner(self) -> u64 {
+        self.0.to_bitmask()
     }
 }
