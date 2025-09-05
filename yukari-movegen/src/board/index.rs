@@ -283,10 +283,7 @@ impl PieceIndexRays {
 
     // works
     pub fn rotate_180(&mut self) {
-        let ptr = (&raw mut self.0).cast::<[u8; 64]>();
-        let x = unsafe { ptr.read_unaligned() };
-        let x = u8x64::from_array(x).rotate_elements_left::<32>().to_array();
-        unsafe { ptr.write_unaligned(x) };
+        self.0 = self.0.rotate_elements_left::<32>();
     }
 
     // simd impl is wrong
