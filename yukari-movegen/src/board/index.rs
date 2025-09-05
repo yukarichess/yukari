@@ -222,10 +222,11 @@ impl PieceIndexRays {
     // simd impl is wrong
     pub fn sliders(&self, piecemasks: &Piecemask) -> RayMask {
         let mut mask = RayMask(mask8x64::splat(false));
+        let piece_rays = self.to_piece_rays(piecemasks);
         for square in 0..64 {
             let sq = unsafe { Square::from_u8_unchecked(square) };
             let Some(index) = self[sq] else { continue };
-            let Some(piece) = piecemasks.piece(index) else { unreachable!() };
+            let Some(piece) = piece_rays[sq] else { continue };
             let colour = index.colour();
             let piece = piece as usize + if piece == Piece::Pawn { colour as usize } else { 1 };
             let piece = 1 << piece;
