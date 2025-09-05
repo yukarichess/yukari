@@ -1,5 +1,5 @@
 use std::{
-    convert::TryFrom, num::NonZeroU8, ops::{BitAnd, Index, IndexMut}, simd::{cmp::SimdPartialEq, i8x64, mask8x64, simd_swizzle, u64x8, u8x64}
+    convert::TryFrom, num::NonZeroU8, ops::{BitAnd, Index, IndexMut}, simd::{cmp::SimdPartialEq, i8x64, mask8x32, mask8x64, simd_swizzle, u64x8, u8x32, u8x64}
 };
 
 use crate::{
@@ -193,16 +193,15 @@ static SLIDER_LUT: [u8; 64] = [
 
 impl PieceIndexRays {
     pub fn to_piece_rays(&self, piecemasks: &Piecemask) -> PieceRays {
-        let mut rays = PieceRays(u8x64::splat(0));
+        let pbq = mask8x32::from_bitmask(piecemasks.pbq().into_inner().into());
+        let pbq = pbq.select(u8x32::splat(1), u8x32::splat(0));
+        let nbk = mask8x32::from_bitmask(piecemasks.nbk().into_inner().into());
+        let nbk = nbk.select(u8x32::splat(2), u8x32::splat(0));
+        let rqk = mask8x32::from_bitmask(piecemasks.rqk().into_inner().into());
+        let rqk = rqk.select(u8x32::splat(4), u8x32::splat(0));
+        let index_to_piecetype = pbq | nbk | rqk;
 
-        for square in 0..64 {
-            let sq = unsafe { Square::from_u8_unchecked(square) };
-            if let Some(index) = self[sq] {
-                rays[sq] = piecemasks.piece(index);
-            }
-        }
-
-        rays
+        PieceRays(index_to_piecetype.resize::<64>(0xFF).swizzle_dyn(self.0))
     }
 
     pub fn attackers(&self, piecemasks: &Piecemask) -> RayMask {
