@@ -82,7 +82,7 @@ impl BoardData {
     }
 
     /// Given a piece index, return its piece type.
-    pub const fn piece_from_bit(&self, bit: PieceIndex) -> Piece {
+    pub fn piece_from_bit(&self, bit: PieceIndex) -> Piece {
         if let Some(piece) = self.piecemask.piece(bit) {
             piece
         } else {

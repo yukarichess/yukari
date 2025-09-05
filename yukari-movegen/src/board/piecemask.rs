@@ -1,12 +1,14 @@
+use std::simd::{cmp::SimdPartialEq, u8x32};
+
 use super::{bitlist::Bitlist, index::PieceIndex};
 use crate::{colour::Colour, piece::Piece};
 
 #[derive(Clone)]
-pub struct Piecemask {
-    pbq: Bitlist,
-    nbk: Bitlist,
-    rqk: Bitlist,
-}
+#[repr(transparent)]
+pub struct Piecemask(u8x32);
+
+// I would never assume the internal representation of a type.
+const PIECE_NONE: u8 = unsafe { std::mem::transmute::<Option<Piece>, u8>(None) };
 
 impl Default for Piecemask {
     fn default() -> Self {
@@ -16,90 +18,65 @@ impl Default for Piecemask {
 
 impl Piecemask {
     pub const fn new() -> Self {
-        Self { pbq: Bitlist::new(), nbk: Bitlist::new(), rqk: Bitlist::new() }
+        Self(u8x32::splat(PIECE_NONE))
     }
 
-    pub const fn empty(&self) -> Bitlist {
-        self.pbq.or(self.nbk).or(self.rqk).invert()
+    pub fn empty(&self) -> Bitlist {
+        (self.0.simd_eq(u8x32::splat(PIECE_NONE)).to_bitmask() as u32).into()
     }
 
-    pub const fn occupied(&self) -> Bitlist {
-        self.empty().invert()
-    }
-
-    pub const fn pbq(&self) -> Bitlist {
-        self.pbq
-    }
-
-    pub const fn nbk(&self) -> Bitlist {
-        self.nbk
-    }
-
-    pub const fn rqk(&self) -> Bitlist {
-        self.rqk
+    pub fn occupied(&self) -> Bitlist {
+        (self.0.simd_ne(u8x32::splat(PIECE_NONE)).to_bitmask() as u32).into()
     }
 
     /// Return a bitlist of all pawns.
-    pub const fn pawns(&self) -> Bitlist {
-        self.pbq.and(self.nbk.invert()).and(self.rqk.invert())
+    pub fn pawns(&self) -> Bitlist {
+        (self.0.simd_eq(u8x32::splat(0)).to_bitmask() as u32).into()
     }
 
     /// Return a bitlist of all knights.
-    pub const fn knights(&self) -> Bitlist {
-        self.pbq.invert().and(self.nbk).and(self.rqk.invert())
+    pub fn knights(&self) -> Bitlist {
+        (self.0.simd_eq(u8x32::splat(1)).to_bitmask() as u32).into()
     }
 
     /// Return a bitlist of all bishops.
-    pub const fn bishops(&self) -> Bitlist {
-        self.pbq.and(self.nbk)
+    pub fn bishops(&self) -> Bitlist {
+        (self.0.simd_eq(u8x32::splat(2)).to_bitmask() as u32).into()
     }
 
     /// Return a bitlist of all rooks.
-    pub const fn rooks(&self) -> Bitlist {
-        self.pbq.invert().and(self.nbk.invert()).and(self.rqk)
+    pub fn rooks(&self) -> Bitlist {
+        (self.0.simd_eq(u8x32::splat(3)).to_bitmask() as u32).into()
     }
 
     /// Return a bitlist of all queens.
-    pub const fn queens(&self) -> Bitlist {
-        self.pbq.and(self.rqk)
+    pub fn queens(&self) -> Bitlist {
+        (self.0.simd_eq(u8x32::splat(4)).to_bitmask() as u32).into()
     }
 
     /// Return a bitlist of all kings.
-    pub const fn kings(&self) -> Bitlist {
-        self.nbk.and(self.rqk)
+    pub fn kings(&self) -> Bitlist {
+        (self.0.simd_eq(u8x32::splat(5)).to_bitmask() as u32).into()
     }
 
-    pub const fn white(&self) -> Bitlist {
+    pub fn white(&self) -> Bitlist {
         self.occupied().and(Bitlist::white())
     }
 
-    pub const fn black(&self) -> Bitlist {
+    pub fn black(&self) -> Bitlist {
         self.occupied().and(Bitlist::black())
     }
 
-    pub const fn pieces_of_colour(&self, colour: Colour) -> Bitlist {
+    pub fn pieces_of_colour(&self, colour: Colour) -> Bitlist {
         match colour {
             Colour::White => self.white(),
             Colour::Black => self.black(),
         }
     }
 
-    pub const fn piece(&self, index: PieceIndex) -> Option<Piece> {
-        const PIECES: [Option<Piece>; 8] = [
-            None,
-            Some(Piece::Pawn),
-            Some(Piece::Knight),
-            Some(Piece::Bishop),
-            Some(Piece::Rook),
-            Some(Piece::Queen),
-            Some(Piece::King),
-            None,
-        ];
-        let pbq = self.pbq.contains(Bitlist::from_piece(index)) as usize;
-        let nbk = self.nbk.contains(Bitlist::from_piece(index)) as usize;
-        let rqk = self.rqk.contains(Bitlist::from_piece(index)) as usize;
-        let index = (rqk << 2) | (nbk << 1) | pbq;
-        PIECES[index]
+    pub fn piece(&self, index: PieceIndex) -> Option<Piece> {
+        let x = self.0[index.into_inner() as usize];
+        unsafe { std::mem::transmute::<u8, Option<Piece>>(x) }
     }
 
     /// Add a piece to a `Piecemask`.
@@ -111,21 +88,7 @@ impl Piecemask {
         // Thus, any position where one side has more than 16 pieces is by the rules of chess impossible to reach,
         // and thus every time this gets called there will be at least one empty bit.
         let piece_index = unsafe { (self.empty() & Bitlist::mask_from_colour(colour)).peek_nonzero() };
-        let yes = Bitlist::from(piece_index);
-        let no = Bitlist::new();
-
-        let (pbq, nbk, rqk) = match piece {
-            Piece::Pawn => (yes, no, no),
-            Piece::Knight => (no, yes, no),
-            Piece::Bishop => (yes, yes, no),
-            Piece::Rook => (no, no, yes),
-            Piece::Queen => (yes, no, yes),
-            Piece::King => (no, yes, yes),
-        };
-
-        self.pbq |= pbq;
-        self.nbk |= nbk;
-        self.rqk |= rqk;
+        self.0[piece_index.into_inner() as usize] = piece as usize as u8;
 
         piece_index
     }
@@ -133,10 +96,7 @@ impl Piecemask {
     /// Remove a piece from a Piecemask.
     ///
     /// Panics if `piece_index` is not a valid piece.
-    pub fn remove_piece(&mut self, piece_index: PieceIndex) {
-        debug_assert!(self.occupied().contains(piece_index.into()), "attempted to remove invalid piece");
-        self.pbq &= !Bitlist::from(piece_index);
-        self.nbk &= !Bitlist::from(piece_index);
-        self.rqk &= !Bitlist::from(piece_index);
+    pub fn remove_piece(&mut self, index: PieceIndex) {
+        self.0[index.into_inner() as usize] = PIECE_NONE;
     }
 }

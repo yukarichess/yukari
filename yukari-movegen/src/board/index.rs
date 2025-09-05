@@ -267,9 +267,9 @@ impl PieceIndexRays {
         #[allow(clippy::cast_ptr_alignment, reason = "self is 64-byte aligned")]
         let rays = unsafe { &mut *(&raw mut self.0).cast::<[u64; 8]>() };
         for ray in rays {
-            *ray *= 0x0101_0101_0101_0101;
+            *ray = ray.wrapping_mul(0x0101_0101_0101_0101);
             *ray >>= 56;
-            *ray *= 0x0101_0101_0101_0101;
+            *ray = ray.wrapping_mul(0x0101_0101_0101_0101);
         }
     }
 
