@@ -272,12 +272,11 @@ impl PieceIndexRays {
 
     // works
     pub fn ray_broadcast(&mut self) {
-        let rays = unsafe { std::mem::transmute::<[u8; 64], [u64; 8]>(self.0.to_array()) };
-        let mut rays = u64x8::from_array(rays);
+        let mut rays = unsafe { std::mem::transmute::<[u8; 64], u64x8>(self.0.to_array()) };
         rays *= u64x8::splat(0x0101_0101_0101_0101);
         rays >>= 56;
         rays *= u64x8::splat(0x0101_0101_0101_0101);
-        self.0 = u8x64::from_array(unsafe { std::mem::transmute::<[u64; 8], [u8; 64]>(rays.to_array()) });
+        self.0 = unsafe { std::mem::transmute::<u64x8, u8x64>(rays) };
     }
 
     // works
@@ -285,7 +284,7 @@ impl PieceIndexRays {
         self.0 = self.0.rotate_elements_left::<32>();
     }
 
-    // simd impl is wrong
+    // works
     pub fn to_mailbox(&self, square: Square) -> PieceIndexArray {
         let bperm = square.ray_bperm();
         let bperm = unsafe { std::mem::transmute::<[Option<Square>; 64], u8x64>(*bperm) };
