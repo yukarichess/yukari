@@ -2,7 +2,7 @@ use std::{
     convert::TryFrom,
     num::NonZeroU8,
     ops::{BitAnd, Index, IndexMut},
-    simd::{cmp::SimdPartialEq, mask8x64, u64x8, u8x64},
+    simd::{cmp::SimdPartialEq, mask8x64, u64x8, u8x64, LaneCount, Simd, SupportedLaneCount},
 };
 
 use crate::{
@@ -109,7 +109,7 @@ impl PieceIndexArray {
         let this = unsafe { std::mem::transmute::<[Option<PieceIndex>; 64], u8x64>(self.0) };
         let perm = square.ray_perm();
         let perm = unsafe { std::mem::transmute::<[Option<Square>; 64], u8x64>(*perm) };
-        PieceIndexRays(this.swizzle_dyn(perm - u8x64::splat(1)))
+        PieceIndexRays(swizzle_dyn(this, perm - u8x64::splat(1)))
     }
 
     pub fn to_bitlist_array(&self) -> BitlistArray {
@@ -215,11 +215,89 @@ static QUEEN_MASK: [u8; 64] = [
     NONE, Q, Q, Q, Q, Q, Q, Q,  // NW
 ];
 
+// Implementation adapted from portable_simd
+#[allow(dead_code)]
+#[inline(always)]
+unsafe fn transize<T, const N: usize>(
+    f: unsafe fn(T, T) -> T,
+    a: Simd<u8, N>,
+    b: Simd<u8, N>,
+) -> Simd<u8, N>
+where
+    LaneCount<N>: SupportedLaneCount,
+{
+    // SAFETY: Same obligation to use this function as to use mem::transmute_copy.
+    unsafe { std::mem::transmute_copy(&f(std::mem::transmute_copy(&a), std::mem::transmute_copy(&b))) }
+}
+
+// Implementation adapted from portable_simd
+#[inline]
+pub fn swizzle_dyn(input: Simd<u8, 64>, idxs: Simd<u8, 64>) -> Simd<u8, 64> {
+    #![allow(unused_imports, unused_unsafe)]
+    #[cfg(target_arch = "x86_64")]
+    use core::arch::x86_64 as x86;
+    unsafe {
+        match true {
+            #[cfg(all(target_feature = "avx512vl", target_feature = "avx512vbmi"))]
+            _ => {
+                let swizzler = |bytes, idxs| {
+                    let mask = x86::_mm512_cmp_epu8_mask::<{ x86::_MM_CMPINT_LT }>(
+                        idxs,
+                        Simd::<u8, 64>::splat(64).into(),
+                    );
+                    x86::_mm512_maskz_permutexvar_epi8(mask, idxs, bytes)
+                };
+                transize(swizzler, input, idxs)
+            },
+            #[cfg(all(target_feature = "avx2", not(target_feature = "avx512vbmi")))]
+            _ => {
+                let swizzler = |bytes: Simd<u8, 64>, idxs: Simd<u8, 64>| {
+                    let half_swizzler = |bytes0: Simd<u8, 32>, bytes1: Simd<u8, 32>, idxs: Simd<u8, 32>| {
+                        let mask0 = idxs << 2;
+                        let mask1 = idxs << 3;
+
+                        let lolo0 = x86::_mm256_permute2x128_si256::<0x00>(bytes0.into(), bytes0.into());
+                        let hihi0 = x86::_mm256_permute2x128_si256::<0x11>(bytes0.into(), bytes0.into());
+                        let x0 = x86::_mm256_shuffle_epi8(lolo0, idxs.into());
+                        let x1 = x86::_mm256_shuffle_epi8(hihi0, idxs.into());
+                        let x = x86::_mm256_blendv_epi8(x0, x1, mask1.into());
+
+                        let lolo1 = x86::_mm256_permute2x128_si256::<0x00>(bytes1.into(), bytes1.into());
+                        let hihi1 = x86::_mm256_permute2x128_si256::<0x11>(bytes1.into(), bytes1.into());
+                        let y0 = x86::_mm256_shuffle_epi8(lolo1, idxs.into());
+                        let y1 = x86::_mm256_shuffle_epi8(hihi1, idxs.into());
+                        let y = x86::_mm256_blendv_epi8(y0, y1, mask1.into());
+
+                        x86::_mm256_blendv_epi8(x, y, mask0.into())
+                    };
+
+                    let bytes0 = bytes.extract::<0, 32>();
+                    let bytes1 = bytes.extract::<32, 32>();
+                    let idxs0 = idxs.extract::<0, 32>();
+                    let idxs1 = idxs.extract::<32, 32>();
+
+                    let z0 = half_swizzler(bytes0, bytes1, idxs0);
+                    let z1 = half_swizzler(bytes0, bytes1, idxs1);
+
+                    unsafe {
+                        use std::simd::u8x32;
+                        std::mem::transmute::<[u8x32; 2], u8x64>([z0.into(), z1.into()])
+                    }
+                };
+                transize(swizzler, input, idxs)
+            }
+            _ => {
+                input.swizzle_dyn(idxs)
+            }
+        }
+    }
+}
+
 impl PieceIndexRays {
     // works
     pub fn to_piece_rays(&self, piecemasks: &Piecemask) -> PieceRays {
         let pieces = piecemasks.into_inner().resize::<64>(6);
-        PieceRays(pieces.swizzle_dyn(self.0 - u8x64::splat(1)))
+        PieceRays(swizzle_dyn(pieces, self.0 - u8x64::splat(1)))
     }
 
     // no current simd impl
@@ -288,7 +366,7 @@ impl PieceIndexRays {
     pub fn to_mailbox(&self, square: Square) -> PieceIndexArray {
         let bperm = square.ray_bperm();
         let bperm = unsafe { std::mem::transmute::<[Option<Square>; 64], u8x64>(*bperm) };
-        let result = self.0.swizzle_dyn(bperm - u8x64::splat(1));
+        let result = swizzle_dyn(self.0, bperm - u8x64::splat(1));
         PieceIndexArray(unsafe { std::mem::transmute::<u8x64, [Option<PieceIndex>; 64]>(result) })
     }
 }
