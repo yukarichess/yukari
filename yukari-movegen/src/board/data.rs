@@ -505,41 +505,52 @@ impl BoardData {
 
         let perm = square.ray_perm();
 
-        for i in 0_u8..64 {
-            if i.trailing_zeros() >= 3 {
-                continue;
-            }
-            let Some(dest) = perm[i as usize] else { continue };
-            let i = unsafe { Square::from_u8_unchecked(i) };
-            let Some(piece) = rays[i] else { continue };
+        let mut slider_info = (valid_ray_extent & rays.occupied()).into_inner();
+        let mut i = 0;
+        while slider_info != 0 {
+            let x = slider_info.trailing_zeros();
+            slider_info >>= x;
+            i += x;
 
-            if add {
-                self.eval.add_threat(
-                    self.piece_from_bit(piece),
-                    self.square_of_piece(piece),
-                    dest,
-                    piece.colour(),
-                    self.colour_from_square(dest),
-                    white_king,
-                    black_king,
-                );
-            } else {
-                let to_colour = from_square.map_or_else(
-                    || self.colour_from_square(dest),
-                    |from_square| {
-                        if from_square == dest { self.colour_from_square(square) } else { self.colour_from_square(dest) }
-                    },
-                );
+            let j = i;
 
-                self.eval.remove_threat(
-                    self.piece_from_bit(piece),
-                    self.square_of_piece(piece),
-                    dest,
-                    piece.colour(),
-                    to_colour,
-                    white_king,
-                    black_king,
-                );
+            let y = slider_info.trailing_ones();
+            slider_info >>= y;
+            i += y;
+
+            let j_sq = unsafe { Square::from_u8_unchecked(j as u8) };
+            let Some(piece) = rays[j_sq] else { continue };
+            for k in j..i {
+                let Some(dest) = perm[k as usize] else { continue };
+
+                if add {
+                    self.eval.add_threat(
+                        self.piece_from_bit(piece),
+                        self.square_of_piece(piece),
+                        dest,
+                        piece.colour(),
+                        self.colour_from_square(dest),
+                        white_king,
+                        black_king,
+                    );
+                } else {
+                    let to_colour = from_square.map_or_else(
+                        || self.colour_from_square(dest),
+                        |from_square| {
+                            if from_square == dest { self.colour_from_square(square) } else { self.colour_from_square(dest) }
+                        },
+                    );
+
+                    self.eval.remove_threat(
+                        self.piece_from_bit(piece),
+                        self.square_of_piece(piece),
+                        dest,
+                        piece.colour(),
+                        to_colour,
+                        white_king,
+                        black_king,
+                    );
+                }
             }
         }
 
