@@ -7,3 +7,10 @@ pub enum Piece {
     Queen,
     King,
 }
+
+impl Piece {
+    #[must_use]
+    pub const fn is_slider(self) -> bool {
+        matches!(self, Self::Bishop | Self::Rook | Self::Queen)
+    }
+}

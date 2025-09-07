@@ -389,95 +389,21 @@ impl BoardData {
         let white_king = self.king_square(Colour::White);
         let black_king = self.king_square(Colour::Black);
 
-        let update = |bitlist: &mut BitlistArray, index: &PieceIndexArray, eval: &mut Eval, dest: Square| {
-            bitlist.add_piece(dest, bit);
-            eval.add_threat(piece, square, dest, bit.colour(), index[dest].map(PieceIndex::colour), white_king, black_king);
-        };
-
-        let slide = |bitlist: &mut BitlistArray, eval: &mut Eval, index: &PieceIndexArray, dir: Direction| {
-            let mut sq = square.travel(dir);
-            while let Some(square) = sq {
-                update(bitlist, index, eval, square);
-                sq = square.travel(dir).filter(|_| index[square].is_none());
-            }
-        };
-
-        let leap = |bitlist: &mut BitlistArray, eval: &mut Eval, index: &PieceIndexArray, dir: Direction| {
-            if let Some(dest) = square.travel(dir) {
-                update(bitlist, index, eval, dest);
-            }
-        };
-
-        debug_assert!(
-            !self.bitlist[square].contains(bit.into()),
-            "{:?} on {square} cannot attack itself",
-            self.piece_from_square(square)
-        );
-
-        if piece == Piece::Pawn {
-            if bit.is_white() {
-                leap(&mut self.bitlist, &mut self.eval, &self.index, Direction::NorthEast);
-                leap(&mut self.bitlist, &mut self.eval, &self.index, Direction::NorthWest);
-            } else {
-                leap(&mut self.bitlist, &mut self.eval, &self.index, Direction::SouthEast);
-                leap(&mut self.bitlist, &mut self.eval, &self.index, Direction::SouthWest);
-            }
-            return;
+        let mut attacks = PieceIndexRays::attacks_from(bit, piece);
+        if piece.is_slider() {
+            let mask = self.index.to_rays(square).occupied().mask_to_nearest();
+            attacks.mask(mask);
         }
-        if piece == Piece::Knight {
-            const DIRS: [Direction; 8] = [
-                Direction::NorthNorthEast,
-                Direction::EastNorthEast,
-                Direction::EastSouthEast,
-                Direction::SouthSouthEast,
-                Direction::SouthSouthWest,
-                Direction::WestSouthWest,
-                Direction::WestNorthWest,
-                Direction::NorthNorthWest,
-            ];
-            for dir in DIRS {
-                leap(&mut self.bitlist, &mut self.eval, &self.index, dir);
-            }
-            return;
-        }
-        if piece == Piece::King {
-            const DIRS: [Direction; 8] = [
-                Direction::North,
-                Direction::NorthEast,
-                Direction::East,
-                Direction::SouthEast,
-                Direction::South,
-                Direction::SouthWest,
-                Direction::West,
-                Direction::NorthWest,
-            ];
-            for dir in DIRS {
-                leap(&mut self.bitlist, &mut self.eval, &self.index, dir);
-            }
-            return;
-        }
-        if piece == Piece::Bishop || piece == Piece::Queen {
-            slide(&mut self.bitlist, &mut self.eval, &self.index, Direction::NorthEast);
-            slide(&mut self.bitlist, &mut self.eval, &self.index, Direction::SouthEast);
-            slide(&mut self.bitlist, &mut self.eval, &self.index, Direction::SouthWest);
-            slide(&mut self.bitlist, &mut self.eval, &self.index, Direction::NorthWest);
-            if piece == Piece::Bishop {
-                return;
-            }
-        }
-        if piece == Piece::Rook || piece == Piece::Queen {
-            slide(&mut self.bitlist, &mut self.eval, &self.index, Direction::North);
-            slide(&mut self.bitlist, &mut self.eval, &self.index, Direction::East);
-            slide(&mut self.bitlist, &mut self.eval, &self.index, Direction::South);
-            slide(&mut self.bitlist, &mut self.eval, &self.index, Direction::West);
-            return;
-        }
+        let attacks = attacks.to_mailbox(square);
+        self.bitlist |= attacks.to_bitlist_array();
 
-        debug_assert!(
-            !self.bitlist[square].contains(bit.into()),
-            "{:?} on {square} cannot attack itself",
-            self.piece_from_square(square)
-        );
+        let mut attacks = attacks.occupied().into_inner();
+        while attacks != 0 {
+            let dest = attacks.trailing_zeros();
+            let dest = unsafe { Square::from_u8_unchecked(dest as u8) };
+            attacks &= attacks - 1;
+            self.eval.add_threat(piece, square, dest, bit.colour(), self.index[dest].map(PieceIndex::colour), white_king, black_king);
+        }
     }
 
     /// Extend or remove slider attacks to a square.

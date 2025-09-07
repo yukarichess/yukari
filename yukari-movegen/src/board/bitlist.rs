@@ -238,6 +238,12 @@ impl Default for BitlistArray {
     }
 }
 
+impl BitOrAssign for BitlistArray {
+    fn bitor_assign(&mut self, rhs: Self) {
+        self.0 |= rhs.0;
+    }
+}
+
 impl BitXorAssign for BitlistArray {
     fn bitxor_assign(&mut self, rhs: Self) {
         self.0 ^= rhs.0;

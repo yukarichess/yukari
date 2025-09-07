@@ -179,6 +179,17 @@ static ATTACKER_LUT: [u8; 64] = [
     HORSE, BPAWN_NEAR, DIAG, DIAG, DIAG, DIAG, DIAG, DIAG, // NW
 ];
 
+static ATTACK_LUT: [u8; 64] = [
+    HORSE, ORTH_NEAR, ORTH, ORTH, ORTH, ORTH, ORTH, ORTH, // N
+    HORSE, WPAWN_NEAR, DIAG, DIAG, DIAG, DIAG, DIAG, DIAG, // NE
+    HORSE, ORTH_NEAR, ORTH, ORTH, ORTH, ORTH, ORTH, ORTH, // E
+    HORSE, BPAWN_NEAR, DIAG, DIAG, DIAG, DIAG, DIAG, DIAG, // SE
+    HORSE, ORTH_NEAR, ORTH, ORTH, ORTH, ORTH, ORTH, ORTH, // S
+    HORSE, BPAWN_NEAR, DIAG, DIAG, DIAG, DIAG, DIAG, DIAG, // SW
+    HORSE, ORTH_NEAR, ORTH, ORTH, ORTH, ORTH, ORTH, ORTH, // W
+    HORSE, WPAWN_NEAR, DIAG, DIAG, DIAG, DIAG, DIAG, DIAG, // NW
+];
+
 static SLIDER_LUT: [u8; 64] = [
     0, ORTH, ORTH, ORTH, ORTH, ORTH, ORTH, ORTH, // N
     0, DIAG, DIAG, DIAG, DIAG, DIAG, DIAG, DIAG, // NE
@@ -216,6 +227,11 @@ static QUEEN_MASK: [u8; 64] = [
     NONE, Q, Q, Q, Q, Q, Q, Q,  // W
     NONE, Q, Q, Q, Q, Q, Q, Q,  // NW
 ];
+
+fn piece_to_lutbit(colour: Colour, piece: Piece) -> u8 {
+    let piece = piece as usize + if piece == Piece::Pawn { colour as usize } else { 1 };
+    u8::from(1 << piece)
+}
 
 // Implementation adapted from portable_simd
 #[allow(dead_code)]
@@ -296,6 +312,12 @@ pub fn swizzle_dyn(input: Simd<u8, 64>, idxs: Simd<u8, 64>) -> Simd<u8, 64> {
 }
 
 impl PieceIndexRays {
+    pub fn attacks_from(index: PieceIndex, piece: Piece) -> Self {
+        let attack_lut = unsafe { std::mem::transmute::<[u8; 64], u8x64>(ATTACK_LUT) };
+        let mask = (attack_lut & u8x64::splat(piece_to_lutbit(index.colour(), piece))).simd_ne(u8x64::splat(0));
+        Self(mask.select(u8x64::splat(index.into_inner()), u8x64::splat(0)))
+    }
+
     // works
     pub fn to_piece_rays(&self, piecemasks: &Piecemask) -> PieceRays {
         let pieces = piecemasks.into_inner().resize::<64>(6);
@@ -309,10 +331,7 @@ impl PieceIndexRays {
             let sq = unsafe { Square::from_u8_unchecked(square) };
             let Some(index) = self[sq] else { continue };
             let Some(piece) = piecemasks.piece(index) else { unreachable!() };
-            let colour = index.colour();
-            let piece = piece as usize + if piece == Piece::Pawn { colour as usize } else { 1 };
-            let piece = 1 << piece;
-            let valid = (ATTACKER_LUT[square as usize] & piece) == piece;
+            let valid = (ATTACKER_LUT[square as usize] & piece_to_lutbit(index.colour(), piece)) != 0;
             mask.0.set(square as usize, valid);
         }
         mask
