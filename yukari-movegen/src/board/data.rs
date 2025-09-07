@@ -374,15 +374,23 @@ impl BoardData {
         let white_king = self.king_square(Colour::White);
         let black_king = self.king_square(Colour::Black);
 
-        let update = |bitlist: &mut BitlistArray, index: &PieceIndexArray, eval: &mut Eval, dest: Square| {
-            if add {
-                debug_assert!(dest != square);
-                bitlist.add_piece(dest, bit);
-                eval.add_threat(piece, square, dest, bit.colour(), index[dest].map(PieceIndex::colour), white_king, black_king);
-            } else {
-                bitlist.remove_piece(dest, bit);
-                eval.remove_threat(piece, square, dest, bit.colour(), index[dest].map(PieceIndex::colour), white_king, black_king);
+        if !add {
+            let occupied = self.index.occupied();
+            let attacks = self.bitlist.mask_of_attacks(bit);
+            let mut threats = (occupied & attacks).into_inner();
+            while threats != 0 {
+                let dest = threats.trailing_zeros();
+                let dest = unsafe { Square::from_u8_unchecked(dest as u8) };
+                threats &= threats - 1;
+                self.eval.remove_threat(piece, square, dest, bit.colour(), self.index[dest].map(PieceIndex::colour), white_king, black_king);
             }
+            self.bitlist.remove_all_by_piece(bit);
+            return;
+        }
+
+        let update = |bitlist: &mut BitlistArray, index: &PieceIndexArray, eval: &mut Eval, dest: Square| {
+            bitlist.add_piece(dest, bit);
+            eval.add_threat(piece, square, dest, bit.colour(), index[dest].map(PieceIndex::colour), white_king, black_king);
         };
 
         let slide = |bitlist: &mut BitlistArray, eval: &mut Eval, index: &PieceIndexArray, dir: Direction| {

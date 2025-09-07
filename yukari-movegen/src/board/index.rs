@@ -119,6 +119,11 @@ impl PieceIndexArray {
         let this = (this - u8x64::splat(1)).cast::<u32>();
         BitlistArray::from(valid << this)
     }
+
+    pub fn occupied(&self) -> RayMask {
+        let this = unsafe { std::mem::transmute::<[Option<PieceIndex>; 64], u8x64>(self.0) };
+        RayMask(this.simd_ne(u8x64::splat(0)))
+    }
 }
 
 impl Index<Square> for PieceIndexArray {

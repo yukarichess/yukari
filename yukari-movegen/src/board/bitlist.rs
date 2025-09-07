@@ -1,10 +1,10 @@
 use std::{
     fmt::Debug,
     iter::FusedIterator,
-    ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Index, Not}, simd::u32x64,
+    ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Index, Not}, simd::{cmp::SimdPartialEq, u32x64},
 };
 
-use crate::{board::index::PieceIndex, colour::Colour, square::Square};
+use crate::{board::index::{PieceIndex, RayMask}, colour::Colour, square::Square};
 
 /// A set of 32 bits, each representing a piece.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -267,6 +267,17 @@ impl BitlistArray {
         let index = usize::from(square.into_inner());
         let piece = Bitlist::from(piece);
         self.0[index] &= !piece.into_inner();
+    }
+
+    pub fn remove_all_by_piece(&mut self, piece: PieceIndex) {
+        let piece = Bitlist::from(piece).invert().into_inner();
+        let piece = u32x64::splat(piece);
+        self.0 &= piece;
+    }
+
+    pub fn mask_of_attacks(&self, piece: PieceIndex) -> RayMask {
+        let piece = u32x64::splat(Bitlist::from(piece).into_inner());
+        RayMask::from((self.0 & piece).simd_ne(u32x64::splat(0)).cast::<i8>())
     }
 }
 
