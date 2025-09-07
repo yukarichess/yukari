@@ -83,7 +83,7 @@ impl Accumulator {
     }
 
     /// Add a feature to an accumulator.
-    #[inline(never)]
+    #[inline(never)] // inlining hurts performance with avx2
     pub fn add_feature(&mut self, feature_idx: usize, net: &Network) {
         let (acc_chunks, []) = self.vals.as_chunks_mut::<64>() else { unreachable!() };
         let (weight_chunks, []) = net.feature_weights[feature_idx].vals.as_chunks::<64>() else { unreachable!() };

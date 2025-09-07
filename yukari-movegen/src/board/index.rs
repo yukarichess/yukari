@@ -350,11 +350,41 @@ impl PieceIndexRays {
 
     // works
     pub fn ray_broadcast(&mut self) {
-        let mut rays = unsafe { std::mem::transmute::<[u8; 64], u64x8>(self.0.to_array()) };
-        rays *= u64x8::splat(0x0101_0101_0101_0101);
-        rays >>= 56;
-        rays *= u64x8::splat(0x0101_0101_0101_0101);
-        self.0 = unsafe { std::mem::transmute::<u64x8, u8x64>(rays) };
+        #![allow(unused_imports, unused_unsafe)]
+        #[cfg(target_arch = "x86_64")]
+        use core::arch::x86_64 as x86;
+        match true {
+            #[cfg(target_feature = "avx2")]
+            _ => {
+                use std::simd::u8x32;
+
+                let this0 = self.0.extract::<0, 32>();
+                let this1 = self.0.extract::<32, 32>();
+
+                let half = |x: Simd<u8, 32>| {
+                    let x = unsafe { x86::_mm256_sad_epu8(x.into(), x86::_mm256_setzero_si256()) };
+                    let idxs = u8x32::from_array([
+                        0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                        0xFF, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08,
+                        0xFF, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10,
+                        0xFF, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18,
+                    ]);
+                    unsafe { x86::_mm256_shuffle_epi8(x, idxs.into()) }
+                };
+
+                let z0 = half(this0);
+                let z1 = half(this1);
+
+                self.0 = unsafe { std::mem::transmute::<[u8x32; 2], u8x64>([z0.into(), z1.into()]) }
+            }
+            _ => {
+                let mut rays = unsafe { std::mem::transmute::<[u8; 64], u64x8>(self.0.to_array()) };
+                rays *= u64x8::splat(0x0101_0101_0101_0101);
+                rays >>= 56;
+                rays *= u64x8::splat(0x0101_0101_0101_0101);
+                self.0 = unsafe { std::mem::transmute::<u64x8, u8x64>(rays) };
+            }
+        }
     }
 
     // works
@@ -401,6 +431,12 @@ impl BitAnd for RayMask {
 
     fn bitand(self, rhs: Self) -> Self::Output {
         Self(self.0 & rhs.0)
+    }
+}
+
+impl From<mask8x64> for RayMask {
+    fn from(value: mask8x64) -> Self {
+        Self(value)
     }
 }
 
