@@ -123,7 +123,7 @@ impl BoardData {
             let black_king = self.king_square(Colour::Black);
             self.eval.add_piece(piece, square, colour, white_king, black_king);
 
-            self.update_attacks(square, piece_index, piece, true);
+            self.add_attacks(square, piece_index, piece);
             self.update_sliders(square, false);
             // fixup: add threats to new square
             for attack in self.bitlist[square] & !Bitlist::from_piece(piece_index) {
@@ -154,7 +154,7 @@ impl BoardData {
         self.eval.remove_piece(piece, square, piece_index.colour(), white_king, black_king);
 
         if update {
-            self.update_attacks(square, piece_index, piece, false);
+            self.remove_attacks(square, piece_index, piece);
             self.update_sliders(square, true);
             // fixup: clear threats to old square
             for attack in self.bitlist[square] & !Bitlist::from_piece(piece_index) {
@@ -174,7 +174,6 @@ impl BoardData {
     pub fn rebuild_accumulators(&mut self) {
         let white_king = self.king_square(Colour::White);
         let black_king = self.king_square(Colour::Black);
-        //println!("===");
         self.eval = Eval::new();
         for square in 0..64 {
             let square = unsafe { Square::from_u8_unchecked(square) };
@@ -273,14 +272,14 @@ impl BoardData {
         let piece_index = self.index[from_square].expect("attempted to move piece from empty square");
         let piece = self.piece_from_bit(piece_index);
 
-        self.update_attacks(from_square, piece_index, piece, false);
+        self.remove_attacks(from_square, piece_index, piece);
 
         self.update_sliders_on_move(from_square, to_square);
         self.piecelist.move_piece(piece_index, to_square);
         self.index.move_piece(piece_index, from_square, to_square);
         Zobrist::move_piece(piece_index.colour(), piece, from_square, to_square, &mut self.hash);
 
-        self.update_attacks(to_square, piece_index, piece, true);
+        self.add_attacks(to_square, piece_index, piece);
 
         let white_king = self.king_square(Colour::White);
         let black_king = self.king_square(Colour::Black);
@@ -364,29 +363,31 @@ impl BoardData {
             let square = unsafe { Square::from_u8_unchecked(square) };
             if let Some(bit) = self.index[square] {
                 let piece = self.piece_from_bit(bit);
-                self.update_attacks(square, bit, piece, true);
+                self.add_attacks(square, bit, piece);
             }
         }
     }
 
-    /// Add or remove attacks for a square.
-    fn update_attacks(&mut self, square: Square, bit: PieceIndex, piece: Piece, add: bool) {
+    fn remove_attacks(&mut self, square: Square, bit: PieceIndex, piece: Piece) {
         let white_king = self.king_square(Colour::White);
         let black_king = self.king_square(Colour::Black);
 
-        if !add {
-            let occupied = self.index.occupied();
-            let attacks = self.bitlist.mask_of_attacks(bit);
-            let mut threats = (occupied & attacks).into_inner();
-            while threats != 0 {
-                let dest = threats.trailing_zeros();
-                let dest = unsafe { Square::from_u8_unchecked(dest as u8) };
-                threats &= threats - 1;
-                self.eval.remove_threat(piece, square, dest, bit.colour(), self.index[dest].map(PieceIndex::colour), white_king, black_king);
-            }
-            self.bitlist.remove_all_by_piece(bit);
-            return;
+        let occupied = self.index.occupied();
+        let attacks = self.bitlist.mask_of_attacks(bit);
+        let mut threats = (occupied & attacks).into_inner();
+        while threats != 0 {
+            let dest = threats.trailing_zeros();
+            let dest = unsafe { Square::from_u8_unchecked(dest as u8) };
+            threats &= threats - 1;
+            self.eval.remove_threat(piece, square, dest, bit.colour(), self.index[dest].map(PieceIndex::colour), white_king, black_king);
         }
+        self.bitlist.remove_all_by_piece(bit);
+    }
+
+    /// Add or remove attacks for a square.
+    fn add_attacks(&mut self, square: Square, bit: PieceIndex, piece: Piece) {
+        let white_king = self.king_square(Colour::White);
+        let black_king = self.king_square(Colour::Black);
 
         let update = |bitlist: &mut BitlistArray, index: &PieceIndexArray, eval: &mut Eval, dest: Square| {
             bitlist.add_piece(dest, bit);
@@ -481,8 +482,6 @@ impl BoardData {
 
     /// Extend or remove slider attacks to a square.
     fn update_sliders(&mut self, square: Square, add: bool) {
-        let white_king = self.king_square(Colour::White);
-        let black_king = self.king_square(Colour::Black);
         let mut rays = self.index.to_rays(square);
         let valid_ray_extent = rays.occupied().mask_to_nearest();
 
