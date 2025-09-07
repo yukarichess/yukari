@@ -2,7 +2,7 @@ use std::{
     convert::TryFrom,
     num::NonZeroU8,
     ops::{BitAnd, Index, IndexMut},
-    simd::{cmp::SimdPartialEq, mask8x64, u64x8, u8x64, LaneCount, Simd, SupportedLaneCount},
+    simd::{cmp::SimdPartialEq, mask8x64, num::SimdUint, u32x64, u64x8, u8x64, LaneCount, Simd, SupportedLaneCount},
 };
 
 use crate::{
@@ -113,14 +113,11 @@ impl PieceIndexArray {
     }
 
     pub fn to_bitlist_array(&self) -> BitlistArray {
-        let mut array = BitlistArray::new();
-        for square in 0..64 {
-            let square = unsafe { Square::from_u8_unchecked(square) };
-            if let Some(piece) = self[square] {
-                array.add_piece(square, piece);
-            }
-        }
-        array
+        let this = unsafe { std::mem::transmute::<[Option<PieceIndex>; 64], u8x64>(self.0) };
+        let valid = this.simd_ne(u8x64::splat(0)).cast::<i32>();
+        let valid = valid.select(u32x64::splat(1), u32x64::splat(0));
+        let this = (this - u8x64::splat(1)).cast::<u32>();
+        BitlistArray::from(valid << this)
     }
 }
 

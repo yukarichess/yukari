@@ -269,3 +269,9 @@ impl BitlistArray {
         self.0[index] &= !piece.into_inner();
     }
 }
+
+impl From<u32x64> for BitlistArray {
+    fn from(value: u32x64) -> Self {
+        Self(value)
+    }
+}

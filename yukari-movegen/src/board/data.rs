@@ -124,7 +124,7 @@ impl BoardData {
             self.eval.add_piece(piece, square, colour, white_king, black_king);
 
             self.update_attacks(square, piece_index, piece, true);
-            self.update_sliders(square, false, None);
+            self.update_sliders(square, false);
             // fixup: add threats to new square
             for attack in self.bitlist[square] & !Bitlist::from_piece(piece_index) {
                 self.eval.add_threat(
@@ -155,7 +155,7 @@ impl BoardData {
 
         if update {
             self.update_attacks(square, piece_index, piece, false);
-            self.update_sliders(square, true, None);
+            self.update_sliders(square, true);
             // fixup: clear threats to old square
             for attack in self.bitlist[square] & !Bitlist::from_piece(piece_index) {
                 self.eval.remove_threat(
@@ -472,7 +472,7 @@ impl BoardData {
     }
 
     /// Extend or remove slider attacks to a square.
-    fn update_sliders(&mut self, square: Square, add: bool, from_square: Option<Square>) {
+    fn update_sliders(&mut self, square: Square, add: bool) {
         let white_king = self.king_square(Colour::White);
         let black_king = self.king_square(Colour::Black);
         let mut rays = self.index.to_rays(square);
@@ -499,14 +499,14 @@ impl BoardData {
 
         // 5. Apply slider information to NNUE threat inputs.
 
-        self.update_threat_inputs(square, &rays, add, from_square);
+        self.update_threat_inputs(square, &rays, add);
 
         // 6. Apply slider information to attack tables.
 
         self.bitlist ^= rays.to_mailbox(square).to_bitlist_array();
     }
 
-    fn update_threat_inputs(&mut self, square: Square, rays: &PieceIndexRays, add: bool, from_square: Option<Square>) {
+    fn update_threat_inputs(&mut self, square: Square, rays: &PieceIndexRays, add: bool) {
         let white_king = self.king_square(Colour::White);
         let black_king = self.king_square(Colour::Black);
 
@@ -524,40 +524,36 @@ impl BoardData {
             slider_info &= slider_info - 1;
 
             let j_sq = unsafe { Square::from_u8_unchecked(j as u8) };
-            let Some(piece) = rays[j_sq] else { unreachable!() };
-            let Some(dest) = perm[j as usize] else { unreachable!() };
+            let Some(piece_index) = rays[j_sq] else { unreachable!() };
+
+            let piece = self.piece_from_bit(piece_index);
+            let from_square = self.square_of_piece(piece_index);
+            let Some(to_square) = perm[j as usize] else { unreachable!() };
+            let from_colour = piece_index.colour();
+            let to_colour = self.colour_from_square(to_square);
 
             if add {
                 self.eval.add_threat(
-                    self.piece_from_bit(piece),
-                    self.square_of_piece(piece),
-                    dest,
-                    piece.colour(),
-                    self.colour_from_square(dest),
+                    piece,
+                    from_square,
+                    to_square,
+                    from_colour,
+                    to_colour,
                     white_king,
                     black_king,
                 );
             } else {
-                let to_colour = from_square.map_or_else(
-                    || self.colour_from_square(dest),
-                    |from_square| {
-                        if from_square == dest { self.colour_from_square(square) } else { self.colour_from_square(dest) }
-                    },
-                );
-
                 self.eval.remove_threat(
-                    self.piece_from_bit(piece),
-                    self.square_of_piece(piece),
-                    dest,
-                    piece.colour(),
+                    piece,
+                    from_square,
+                    to_square,
+                    from_colour,
                     to_colour,
                     white_king,
                     black_king,
                 );
             }
         }
-
-
     }
 
     fn update_sliders_on_move(&mut self, f_square: Square, t_square: Square) {
@@ -598,8 +594,8 @@ impl BoardData {
 
         // 5. Apply slider information to NNUE threat inputs.
 
-        self.update_threat_inputs(f_square, &f_rays, false, None);
-        self.update_threat_inputs(t_square, &t_rays, true, Some(f_square));
+        self.update_threat_inputs(f_square, &f_rays, true);
+        self.update_threat_inputs(t_square, &t_rays, false);
 
         // 6. Apply slider information to attack tables.
 
