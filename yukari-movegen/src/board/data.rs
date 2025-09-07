@@ -7,7 +7,7 @@ use super::{
     zobrist::Zobrist,
 };
 use crate::{
-    board::index::RayMask, colour::Colour, piece::Piece, square::{Direction, Square}, File
+    board::index::{PieceIndexRays, RayMask}, colour::Colour, piece::Piece, square::{Direction, Square}, File
 };
 
 #[allow(clippy::module_name_repetitions)]
@@ -274,14 +274,13 @@ impl BoardData {
         let piece = self.piece_from_bit(piece_index);
 
         self.update_attacks(from_square, piece_index, piece, false);
-        self.update_sliders(from_square, true, None);
 
+        self.update_sliders_on_move(from_square, to_square);
         self.piecelist.move_piece(piece_index, to_square);
         self.index.move_piece(piece_index, from_square, to_square);
         Zobrist::move_piece(piece_index.colour(), piece, from_square, to_square, &mut self.hash);
 
         self.update_attacks(to_square, piece_index, piece, true);
-        self.update_sliders(to_square, false, Some(from_square));
 
         let white_king = self.king_square(Colour::White);
         let black_king = self.king_square(Colour::Black);
@@ -500,6 +499,17 @@ impl BoardData {
 
         // 5. Apply slider information to NNUE threat inputs.
 
+        self.update_threat_inputs(square, &rays, add, from_square);
+
+        // 6. Apply slider information to attack tables.
+
+        self.bitlist ^= rays.to_mailbox(square).to_bitlist_array();
+    }
+
+    fn update_threat_inputs(&mut self, square: Square, rays: &PieceIndexRays, add: bool, from_square: Option<Square>) {
+        let white_king = self.king_square(Colour::White);
+        let black_king = self.king_square(Colour::Black);
+
         let perm = square.ray_perm();
 
         let perm_valid = {
@@ -547,8 +557,53 @@ impl BoardData {
             }
         }
 
+
+    }
+
+    fn update_sliders_on_move(&mut self, f_square: Square, t_square: Square) {
+        let mut f_rays = self.index.to_rays(f_square);
+        let mut t_rays = {
+            let mut index = self.index.clone();
+            index[f_square] = None;
+            index.to_rays(t_square)
+        };
+        let f_valid_ray_extent = f_rays.occupied().mask_to_nearest();
+        let t_valid_ray_extent = t_rays.occupied().mask_to_nearest();
+
+        // 1. Detect all eligible sliders that can see the focus square.
+
+        let f_nearest = f_rays.occupied().nearest();
+        let t_nearest = t_rays.occupied().nearest();
+        let f_sliders = f_rays.sliders(&self.piecemask);
+        let t_sliders = t_rays.sliders(&self.piecemask);
+        let f_visible_sliders = f_nearest & f_sliders;
+        let t_visible_sliders = t_nearest & t_sliders;
+
+        // 2. Broadcast slider information across their rays.
+
+        f_rays.mask(f_visible_sliders);
+        t_rays.mask(t_visible_sliders);
+        f_rays.ray_broadcast();
+        t_rays.ray_broadcast();
+
+        // 3. Rotate slider information by 180 degrees.
+
+        f_rays.rotate_180();
+        t_rays.rotate_180();
+
+        // 4. Mask slider information to valid ray extent.
+
+        f_rays.mask(f_valid_ray_extent.without_knights());
+        t_rays.mask(t_valid_ray_extent.without_knights());
+
+        // 5. Apply slider information to NNUE threat inputs.
+
+        self.update_threat_inputs(f_square, &f_rays, false, None);
+        self.update_threat_inputs(t_square, &t_rays, true, Some(f_square));
+
         // 6. Apply slider information to attack tables.
 
-        self.bitlist ^= rays.to_mailbox(square).to_bitlist_array();
+        self.bitlist ^= f_rays.to_mailbox(f_square).to_bitlist_array();
+        self.bitlist ^= t_rays.to_mailbox(t_square).to_bitlist_array();
     }
 }
