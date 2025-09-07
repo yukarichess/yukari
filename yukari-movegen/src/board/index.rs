@@ -315,7 +315,7 @@ impl PieceIndexRays {
     pub fn attacks_from(index: PieceIndex, piece: Piece) -> Self {
         let attack_lut = unsafe { std::mem::transmute::<[u8; 64], u8x64>(ATTACK_LUT) };
         let mask = (attack_lut & u8x64::splat(piece_to_lutbit(index.colour(), piece))).simd_ne(u8x64::splat(0));
-        Self(mask.select(u8x64::splat(index.into_inner()), u8x64::splat(0)))
+        Self(mask.select(u8x64::splat(index.into_inner() + 1), u8x64::splat(0)))
     }
 
     // works
