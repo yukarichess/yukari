@@ -640,6 +640,23 @@ impl<'a> Search<'a> {
                 // credit: adam
             }
 
+            #[cfg(target_arch = "x86_64")]
+            unsafe {
+                use std::arch::x86_64::{_mm_prefetch, _MM_HINT_T0};
+
+                use yukari_movegen::Zobrist;
+
+                let piece_index = board.data().piece_index(m.from).expect("attempted to move piece from empty square");
+                let piece = board.piece_from_bit(piece_index);
+                let mut guessed_hash = board.hash();
+
+                Zobrist::move_piece(piece_index.colour(), piece, m.from, m.dest, &mut guessed_hash);
+                Zobrist::toggle_side(&mut guessed_hash);
+
+                let offset = (guessed_hash & ((self.tt.len() - 1) as u64)) as isize;
+                _mm_prefetch::<_MM_HINT_T0>(self.tt.as_ptr().offset(offset).cast());
+            }
+
             let mut child_pv = ArrayVec::new();
             let child_board = board.make(m);
             let mut score = 0;
