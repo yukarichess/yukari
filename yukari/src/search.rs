@@ -625,7 +625,8 @@ impl<'a> Search<'a> {
                     // The TT move seems uniquely good; extend.
                     extension += 1;
                 } else if i32::from(tt_entry.score) >= beta {
-                    extension -= 1;
+                    // Negative extension: this should have failed high, but did not. This is probably a bad position.
+                    reduction += 1;
                 }
             }
 
