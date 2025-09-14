@@ -606,6 +606,7 @@ impl<'a> Search<'a> {
                 && excluded_move.is_none()
                 && ply > 0
                 && depth >= 8
+                && tt_entry.depth as i32 >= depth - 3
                 && Some(m) == tt_entry.m
                 && matches!(tt_entry.flags, TtFlags::Exact | TtFlags::Lower)
                 && tt_entry.score.abs() < 9500
