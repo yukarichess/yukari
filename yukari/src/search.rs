@@ -511,6 +511,7 @@ impl<'a> Search<'a> {
         } else {
             3
         } + ((eval_int - beta) / 200).max(0)
+            + 2 * i32::from(expected_cutnode)
             + i32::from(improving);
         if excluded_move.is_none() && !expected_pvnode && !board.in_check() && depth >= 2 && eval_int >= beta {
             keystack.push(board.hash());
