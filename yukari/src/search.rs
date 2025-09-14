@@ -623,7 +623,7 @@ impl<'a> Search<'a> {
 
                 if score < singular_beta {
                     // The TT move seems uniquely good; extend.
-                    extension += 1;
+                    extension += if alpha == beta - 1 && score < singular_beta - 40 { 2 } else { 1 };
                 } else if i32::from(tt_entry.score) >= beta {
                     extension -= 1;
                 }
