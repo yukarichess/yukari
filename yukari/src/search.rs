@@ -627,7 +627,8 @@ impl<'a> Search<'a> {
                 if score < singular_beta {
                     // The TT move seems uniquely good; extend.
                     extension += 1;
-                } else if i32::from(tt_entry.score) >= beta {
+                } else if i32::from(tt_entry.score) >= beta || expected_cutnode {
+                    // The TT move should have been good based on a rule of thumb, but it actually wasn't; reduce.
                     extension -= 1;
                 }
             }
