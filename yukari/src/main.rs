@@ -53,6 +53,7 @@ pub struct Yukari {
     corrhist_kqr: [[i32; 16384]; 2],
     corrhist_kqrbn_w: [[i32; 16384]; 2],
     corrhist_kqrbn_b: [[i32; 16384]; 2],
+    corrhist_krp: [[i32; 16384]; 2],
     conthist: [[i16; 2 * 6 * 64]; 2 * 6 * 64],
     params: SearchParams,
 }
@@ -77,6 +78,7 @@ impl Yukari {
             corrhist_kqr: [[0; 16384]; 2],
             corrhist_kqrbn_w: [[0; 16384]; 2],
             corrhist_kqrbn_b: [[0; 16384]; 2],
+            corrhist_krp: [[0; 16384]; 2],
             conthist: [[0; 2 * 6 * 64]; 2 * 6 * 64],
             params: SearchParams::default(),
         }
@@ -141,7 +143,7 @@ impl Yukari {
             (None, Some(hard_limit))
         };
 
-        let mut s = Search::new(stop_after, tt, &mut self.history, &mut self.corrhist_p, &mut self.corrhist_kbn, &mut self.corrhist_kqr, &mut self.corrhist_kqrbn_w, &mut self.corrhist_kqrbn_b, &mut self.conthist, &self.params);
+        let mut s = Search::new(stop_after, tt, &mut self.history, &mut self.corrhist_p, &mut self.corrhist_kbn, &mut self.corrhist_kqr, &mut self.corrhist_kqrbn_w, &mut self.corrhist_kqrbn_b, &mut self.corrhist_krp, &mut self.conthist, &self.params);
         // clone another to use inside the loop
         // Use a seperate backing data to record the current move set
         let mut depth = 1;
@@ -315,7 +317,7 @@ impl Yukari {
                     }
                 }
             }
-            let mut s = Search::new(None, tt, &mut self.history, &mut self.corrhist_p, &mut self.corrhist_kbn, &mut self.corrhist_kqr, &mut self.corrhist_kqrbn_w, &mut self.corrhist_kqrbn_b, &mut self.conthist, &self.params);
+            let mut s = Search::new(None, tt, &mut self.history, &mut self.corrhist_p, &mut self.corrhist_kbn, &mut self.corrhist_kqr, &mut self.corrhist_kqrbn_w, &mut self.corrhist_kqrbn_b, &mut self.corrhist_krp, &mut self.conthist, &self.params);
             let mut keystack = Vec::new();
             let mut pv = ArrayVec::new();
             let mut score = 0;

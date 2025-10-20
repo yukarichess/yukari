@@ -205,6 +205,7 @@ pub struct Search<'a> {
     corrhist_kqr: &'a mut [[i32; 16384]; 2],
     corrhist_kqrbn_w: &'a mut [[i32; 16384]; 2],
     corrhist_kqrbn_b: &'a mut [[i32; 16384]; 2],
+    corrhist_krp: &'a mut [[i32; 16384]; 2],
     conthist: &'a mut [[i16; 2 * 6 * 64]; 2 * 6 * 64],
     path: ArrayVec<[Option<(Piece, Move)>; 64]>,
     eval: ArrayVec<[Option<i32>; 64]>,
@@ -215,7 +216,7 @@ impl<'a> Search<'a> {
     #[must_use]
     pub fn new(
         stop_after: Option<Instant>, tt: &'a [TtEntry], history: &'a mut [[[i16; 64]; 64]; 12],
-        corrhist_p: &'a mut [[i32; 16384]; 2], corrhist_kbn: &'a mut [[i32; 16384]; 2], corrhist_kqr: &'a mut [[i32; 16384]; 2], corrhist_kqrbn_w: &'a mut [[i32; 16384]; 2], corrhist_kqrbn_b: &'a mut [[i32; 16384]; 2], conthist: &'a mut [[i16; 2 * 6 * 64]; 2 * 6 * 64], params: &'a SearchParams,
+        corrhist_p: &'a mut [[i32; 16384]; 2], corrhist_kbn: &'a mut [[i32; 16384]; 2], corrhist_kqr: &'a mut [[i32; 16384]; 2], corrhist_kqrbn_w: &'a mut [[i32; 16384]; 2], corrhist_kqrbn_b: &'a mut [[i32; 16384]; 2], corrhist_krp: &'a mut [[i32; 16384]; 2], conthist: &'a mut [[i16; 2 * 6 * 64]; 2 * 6 * 64], params: &'a SearchParams,
     ) -> Self {
         Self {
             nodes: 0,
@@ -240,6 +241,7 @@ impl<'a> Search<'a> {
             corrhist_kqr,
             corrhist_kqrbn_w,
             corrhist_kqrbn_b,
+            corrhist_krp,
             conthist,
             path: ArrayVec::new(),
             eval: ArrayVec::new(),
@@ -284,6 +286,12 @@ impl<'a> Search<'a> {
 
         *entry_kqr = ((*entry_kqr * (CORRHIST_WEIGHT_SCALE - weight) + diff * weight) / CORRHIST_WEIGHT_SCALE)
             .clamp(-CORRHIST_MAX, CORRHIST_MAX);
+
+        // kings, rooks, pawns
+        let entry_krp = &mut self.corrhist_krp[board.side() as usize][board.data().hash_krp() as usize & 16383];
+
+        *entry_krp = ((*entry_krp * (CORRHIST_WEIGHT_SCALE - weight) + diff * weight) / CORRHIST_WEIGHT_SCALE)
+            .clamp(-CORRHIST_MAX, CORRHIST_MAX);
     }
 
     fn eval_with_corrhist(&self, board: &Board, eval: i32) -> i32 {
@@ -293,7 +301,8 @@ impl<'a> Search<'a> {
         let entry_kqr = self.corrhist_kqr[board.side() as usize][board.data().hash_kqr() as usize & 16383] / CORRHIST_GRAIN;
         let entry_kqrbn_w = self.corrhist_kqrbn_w[board.side() as usize][board.data().hash_nonpawn(Colour::White) as usize & 16383] / CORRHIST_GRAIN;
         let entry_kqrbn_b = self.corrhist_kqrbn_b[board.side() as usize][board.data().hash_nonpawn(Colour::Black) as usize & 16383] / CORRHIST_GRAIN;
-        (eval + entry_p + entry_kbn + entry_kqr + entry_kqrbn_w + entry_kqrbn_b).clamp(-MATE_VALUE + 1, MATE_VALUE - 1)
+        let entry_krp = self.corrhist_krp[board.side() as usize][board.data().hash_krp() as usize & 16383] / CORRHIST_GRAIN;
+        (eval + entry_p + entry_kbn + entry_kqr + entry_kqrbn_w + entry_kqrbn_b + entry_krp).clamp(-MATE_VALUE + 1, MATE_VALUE - 1)
     }
 
     fn update_history(

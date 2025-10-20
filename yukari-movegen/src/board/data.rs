@@ -176,6 +176,11 @@ impl BoardData {
         self.hash_rooks ^ self.hash_queens ^ self.hash_kings
     }
 
+    /// (king, rook, pawn)-only Zobrist hash of this position.
+    pub const fn hash_krp(&self) -> u64 {
+        self.hash_pawns ^ self.hash_rooks ^ self.hash_kings
+    }
+
     /// Add a `Piece` to a `Square`.
     pub fn add_piece(&mut self, piece: Piece, colour: Colour, square: Square, update: bool) {
         let piece_index = self.piecemask.add_piece(piece, colour);
