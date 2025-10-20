@@ -250,44 +250,32 @@ impl<'a> Search<'a> {
     }
 
     fn update_corrhist(&mut self, board: &Board, depth: i32, diff: i32) {
-        const CORRHIST_GRAIN: i32 = 256;
-        const CORRHIST_WEIGHT_SCALE: i32 = 256;
         const CORRHIST_MAX: i32 = 256 * 32;
+        const CORRHIST_MAX_BONUS: i32 = CORRHIST_MAX / 4;
 
-        let diff = diff * CORRHIST_GRAIN;
-        let weight = 16.min(depth + 1);
+        let bonus = (diff * depth).clamp(-CORRHIST_MAX, CORRHIST_MAX);
 
         // pawns
         let entry_p = &mut self.corrhist_p[board.side() as usize][board.data().hash_pawns() as usize & 16383];
-
-        *entry_p = ((*entry_p * (CORRHIST_WEIGHT_SCALE - weight) + diff * weight) / CORRHIST_WEIGHT_SCALE)
-            .clamp(-CORRHIST_MAX, CORRHIST_MAX);
+        *entry_p += bonus - *entry_p * bonus.abs() / CORRHIST_MAX;
 
         // nonpawns (white)
         let entry_kqrbn_w =
             &mut self.corrhist_kqrbn_w[board.side() as usize][board.data().hash_nonpawn(Colour::White) as usize & 16383];
-
-        *entry_kqrbn_w = ((*entry_kqrbn_w * (CORRHIST_WEIGHT_SCALE - weight) + diff * weight) / CORRHIST_WEIGHT_SCALE)
-            .clamp(-CORRHIST_MAX, CORRHIST_MAX);
+        *entry_kqrbn_w += bonus - *entry_kqrbn_w * bonus.abs() / CORRHIST_MAX;
 
         // nonpawns (black)
         let entry_kqrbn_b =
             &mut self.corrhist_kqrbn_b[board.side() as usize][board.data().hash_nonpawn(Colour::Black) as usize & 16383];
-
-        *entry_kqrbn_b = ((*entry_kqrbn_b * (CORRHIST_WEIGHT_SCALE - weight) + diff * weight) / CORRHIST_WEIGHT_SCALE)
-            .clamp(-CORRHIST_MAX, CORRHIST_MAX);
+        *entry_kqrbn_b += bonus - *entry_kqrbn_b * bonus.abs() / CORRHIST_MAX;
 
         // kings, bishops, knights
         let entry_kbn = &mut self.corrhist_kbn[board.side() as usize][board.data().hash_kbn() as usize & 16383];
-
-        *entry_kbn = ((*entry_kbn * (CORRHIST_WEIGHT_SCALE - weight) + diff * weight) / CORRHIST_WEIGHT_SCALE)
-            .clamp(-CORRHIST_MAX, CORRHIST_MAX);
+        *entry_kbn += bonus - *entry_kbn * bonus.abs() / CORRHIST_MAX;
 
         // kings, queens, rooks
         let entry_kqr = &mut self.corrhist_kqr[board.side() as usize][board.data().hash_kqr() as usize & 16383];
-
-        *entry_kqr = ((*entry_kqr * (CORRHIST_WEIGHT_SCALE - weight) + diff * weight) / CORRHIST_WEIGHT_SCALE)
-            .clamp(-CORRHIST_MAX, CORRHIST_MAX);
+        *entry_kqr += bonus - *entry_p * bonus.abs() / CORRHIST_MAX;
     }
 
     fn eval_with_corrhist(&self, board: &Board, eval: i32) -> i32 {
