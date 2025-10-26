@@ -725,6 +725,7 @@ impl<'a> Search<'a> {
                 let movecount = (movecount as f32).ln();
                 reduction += (depth * movecount).mul_add(self.params.lmr_mul, self.params.lmr_base) as i32;
                 reduction -= i32::from(expected_pvnode);
+                reduction -= i32::from(improving);
                 // credit: adam
             }
 
