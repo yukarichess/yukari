@@ -162,6 +162,7 @@ impl Yukari {
         while depth <= max_depth {
             let mut lower_bound = 50;
             let mut upper_bound = 50;
+            let mut fail_high_reduction = 0;
             loop {
                 pv.set_len(0);
                 let lower_window = score - lower_bound;
@@ -171,7 +172,7 @@ impl Yukari {
                     Protocol::Xboard => &mut output::Xboard,
                     Protocol::Uci => &mut output::Uci,
                 };
-                score = s.search_root(&self.board, depth, lower_window, upper_window, &mut pv, &mut self.keystack);
+                score = s.search_root(&self.board, depth - fail_high_reduction, lower_window, upper_window, &mut pv, &mut self.keystack);
 
                 // If we have bailed out stop the loop
                 if stop_after.is_some() && Instant::now() >= hard_limit {
@@ -180,6 +181,7 @@ impl Yukari {
 
                 if score <= lower_window {
                     lower_bound *= 2;
+                    fail_high_reduction = 0;
                     output.complete(
                         &self.board,
                         depth,
@@ -195,6 +197,7 @@ impl Yukari {
                 }
                 if score >= upper_window {
                     upper_bound *= 2;
+                    fail_high_reduction = (fail_high_reduction + 1).max(3);
                     output.complete(
                         &self.board,
                         depth,
@@ -343,15 +346,17 @@ impl Yukari {
             let mut score = 0;
             let mut lower_bound = 50;
             let mut upper_bound = 50;
+            let mut fail_high_reduction = 0;
             loop {
                 pv.set_len(0);
                 let lower_window = score - lower_bound;
                 let upper_window = score + upper_bound;
                 let mut output = output::Xboard;
-                score = s.search_root(&board, 11, lower_window, upper_window, &mut pv, &mut keystack);
+                score = s.search_root(&board, 11 - fail_high_reduction, lower_window, upper_window, &mut pv, &mut keystack);
 
                 if score <= lower_window {
                     lower_bound *= 2;
+                    fail_high_reduction = 0;
                     output.complete(
                         &board,
                         11,
@@ -367,6 +372,7 @@ impl Yukari {
                 }
                 if score >= upper_window {
                     upper_bound *= 2;
+                    fail_high_reduction = (fail_high_reduction + 1).max(3);
                     output.complete(
                         &board,
                         11,
