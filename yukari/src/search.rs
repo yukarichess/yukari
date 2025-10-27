@@ -540,7 +540,7 @@ impl<'a> Search<'a> {
 
         // Reverse futility pruning: is the static eval so good we can prune?
         let rfp_margin = self.params.rfp_margin_base + self.params.rfp_margin_mul * depth;
-        let rfp_depth = if improving { 5 } else { 4 };
+        let rfp_depth = if improving { 6 } else { 4 };
         if excluded_move.is_none() && !expected_pvnode && !board.in_check() && depth <= rfp_depth && eval_int - rfp_margin >= beta {
             return eval_int - rfp_margin;
         }
