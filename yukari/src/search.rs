@@ -557,7 +557,7 @@ impl<'a> Search<'a> {
         let rfp_margin = self.params.rfp_margin_base + self.params.rfp_margin_mul * depth;
         let rfp_depth = if improving { 5 } else { 4 };
         if excluded_move.is_none() && !expected_pvnode && !board.in_check() && depth <= rfp_depth && eval_int - rfp_margin >= beta {
-            return eval_int - rfp_margin;
+            return (eval_int - rfp_margin + beta) / 2;
         }
 
         // Razoring: is the static eval so low we can prune, and not improved by a quiescence search?
