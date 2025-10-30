@@ -318,17 +318,10 @@ impl<'a> Search<'a> {
         (eval + corrhist).clamp(-MATE_VALUE + 1, MATE_VALUE - 1)
     }
 
-    fn update_history(
+    fn update_conthist(
         &mut self, board: &Board, last_last_m: Option<(Piece, Move)>, last_m: Option<(Piece, Move)>, m: Move, bonus: i32,
     ) {
         const HISTORY_MAX: i32 = 16384;
-        let bonus = bonus.clamp(-HISTORY_MAX, HISTORY_MAX);
-        {
-            let coloured_piece = 6 * usize::from(board.side() == Colour::Black) + board.piece_from_square(m.from).unwrap() as usize;
-            let history = &mut self.history[coloured_piece][m.from.into_inner() as usize][m.dest.into_inner() as usize];
-            let bonus = bonus - i32::from(*history) * bonus.abs() / HISTORY_MAX;
-            *history += bonus as i16;
-        }
         if let Some((last_piece, last_m)) = last_last_m {
             let last_index = 6 * 64 * usize::from(board.side() == Colour::Black)
                 + 64 * (last_piece as usize)
@@ -351,6 +344,20 @@ impl<'a> Search<'a> {
             let bonus = bonus - i32::from(*conthist) * bonus.abs() / HISTORY_MAX;
             *conthist += bonus as i16;
         }
+    }
+
+    fn update_history(
+        &mut self, board: &Board, m: Move, bonus: i32,
+    ) {
+        const HISTORY_MAX: i32 = 16384;
+        let bonus = bonus.clamp(-HISTORY_MAX, HISTORY_MAX);
+        {
+            let coloured_piece = 6 * usize::from(board.side() == Colour::Black) + board.piece_from_square(m.from).unwrap() as usize;
+            let history = &mut self.history[coloured_piece][m.from.into_inner() as usize][m.dest.into_inner() as usize];
+            let bonus = bonus - i32::from(*history) * bonus.abs() / HISTORY_MAX;
+            *history += bonus as i16;
+        }
+
     }
 
     fn quiesce(&mut self, board: &Board, mut alpha: i32, beta: i32, pv: &mut ArrayVec<[Move; 64]>, ply: i32) -> i32 {
@@ -775,6 +782,15 @@ impl<'a> Search<'a> {
                     None,
                     !expected_cutnode,
                 );
+
+                if !m.is_capture() && (score <= alpha || score >= beta) {
+                    let bonus = self.params.hist_bonus_mul * depth - self.params.hist_bonus_base;
+                    let penalty = self.params.hist_pen_mul * depth - self.params.hist_pen_base;
+                    let last_move = *self.path.last().unwrap_or(&None);
+                    let last_last_move = *self.path.iter().rev().nth(1).unwrap_or(&None);
+
+                    self.update_conthist(board, last_last_move, last_move, m, if score >= beta { bonus } else { -penalty } );
+                }
             }
             if movecount == 0 || expected_pvnode && score > alpha {
                 reduction = 1;
@@ -828,9 +844,11 @@ impl<'a> Search<'a> {
                         if m.is_capture() {
                             continue;
                         }
-                        self.update_history(board, last_last_move, last_move, m, -penalty);
+                        self.update_history(board, m, -penalty);
+                        self.update_conthist(board, last_last_move, last_move, m, -penalty);
                     }
-                    self.update_history(board, last_last_move, last_move, m, bonus);
+                    self.update_history(board, m, bonus);
+                    self.update_conthist(board, last_last_move, last_move, m, bonus);
                 }
 
                 self.beta_cutoff_index += movecount as u64;
