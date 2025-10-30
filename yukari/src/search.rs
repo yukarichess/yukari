@@ -498,11 +498,6 @@ impl<'a> Search<'a> {
             return 0;
         }
 
-        // Check extension
-        if board.in_check() {
-            depth += 1;
-        }
-
         if depth <= 0 {
             return self.quiesce(board, alpha, beta, pv, ply);
         }
