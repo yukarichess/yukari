@@ -735,7 +735,7 @@ impl<'a> Search<'a> {
                     } else if i32::from(tt_entry.score) >= beta {
                         extension -= 1;
                     }
-                } else if depth <= 7 && !board.in_check() && eval_int <= alpha - 26 && tt_entry.flags == TtFlags::Lower {
+                } else if depth <= 6 && !board.in_check() && eval_int <= alpha - 26 && tt_entry.flags == TtFlags::Lower {
                     // Low-depth singular extension
                     extension += 1;
                 }
