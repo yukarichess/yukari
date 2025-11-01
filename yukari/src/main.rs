@@ -127,18 +127,21 @@ impl Yukari {
     /// Real search, falls back to dumb search in extreme time constraints
     pub fn search(&mut self, best_pv: &mut ArrayVec<[Move; 64]>, tt: &mut [TtEntry], protocol: Protocol) {
         let start = Instant::now();
-        let (soft_limit, hard_limit) = self.tc.search_time();
-        let mut soft_limit = start + Duration::from_secs_f32(soft_limit);
-        let hard_limit = start + Duration::from_secs_f32(hard_limit);
+        let (nodes, mut soft_limit, stop_after) = if let Some((soft_limit, hard_limit)) = self.tc.search_time() {
+            let mut soft_limit = start + Duration::from_secs_f32(soft_limit);
+            let hard_limit = start + Duration::from_secs_f32(hard_limit);
 
-        // while I love xboard protocol for its ease of parsing, the way fixed-nodes searching is implemented is *bad*.
-        let (nodes, stop_after) = if let Some(nodes_per_second) = self.nodes_per_second {
-            let TimeMode::MoveTime(movetime) = self.tc.mode else {
-                panic!("nps is only supported in st mode");
-            };
-            (Some(movetime * nodes_per_second / 1000), None)
+            // while I love xboard protocol for its ease of parsing, the way fixed-nodes searching is implemented is *bad*.
+            if let Some(nodes_per_second) = self.nodes_per_second {
+                let TimeMode::MoveTime(movetime) = self.tc.mode else {
+                    panic!("nps is only supported in st mode");
+                };
+                (Some(movetime * nodes_per_second / 1000), None, None)
+            } else {
+                (None, Some(soft_limit), Some(hard_limit))
+            }
         } else {
-            (None, Some(hard_limit))
+            (None, None, None)
         };
 
         let mut s = Search::new(
@@ -174,7 +177,7 @@ impl Yukari {
                 score = s.search_root(&self.board, depth, lower_window, upper_window, &mut pv, &mut self.keystack);
 
                 // If we have bailed out stop the loop
-                if stop_after.is_some() && Instant::now() >= hard_limit {
+                if let Some(hard_limit) = stop_after && Instant::now() >= hard_limit {
                     break;
                 }
 
@@ -222,24 +225,24 @@ impl Yukari {
                 break;
             }
             // If we have bailed out stop the loop
-            if stop_after.is_some() && Instant::now() >= hard_limit {
+            if let Some(hard_limit) = stop_after && Instant::now() >= hard_limit {
                 break;
             }
             // Modify time to search based on best move stability.
             if matches!(self.tc.mode, TimeMode::Incremental { base: _, increment: _ }) && !pv.is_empty() && !best_pv.is_empty() {
                 if pv[0] == best_pv[0] {
-                    let soft_limit_diff = soft_limit - start;
-                    soft_limit = start + soft_limit_diff.mul_f64(0.95);
+                    let soft_limit_diff = soft_limit.unwrap() - start;
+                    soft_limit = Some(start + soft_limit_diff.mul_f64(0.95));
                 } else {
-                    let soft_limit_diff = soft_limit - start;
-                    soft_limit = start + soft_limit_diff.mul_f64(1.1);
+                    let soft_limit_diff = soft_limit.unwrap() - start;
+                    soft_limit = Some(start + soft_limit_diff.mul_f64(1.1));
                 }
             }
 
             // If we have a pv that's not just empty from bailing out use that as our best moves
             best_pv.clone_from(&pv);
 
-            if stop_after.is_some() && Instant::now() >= soft_limit {
+            if let Some(soft_limit) = soft_limit && Instant::now() >= soft_limit {
                 break;
             }
             if let Some(nodes) = nodes
@@ -702,6 +705,12 @@ fn main() -> io::Result<()> {
                 let mut uci = false;
                 // is this a UCI go?
                 while !args.is_empty() {
+                    if !uci {
+                        // UCI is "stateless", so we need to reset all constraints.
+                        engine.max_depth = None;
+                        engine.nodes_per_second = None;
+                        engine.tc = TimeControl::new(TimeMode::Infinite);
+                    }
                     uci = true;
                     (cmd, args) = args.split_once(' ').unwrap_or((args, ""));
                     match cmd {
@@ -749,6 +758,11 @@ fn main() -> io::Result<()> {
                         _ => {} // ignore anything we don't understand.
                     }
                 }
+                // Sanity check
+                if matches!(engine.tc.mode, TimeMode::Infinite) && engine.max_depth.is_none() && engine.nodes_per_second.is_none() {
+                    unimplemented!("infinite time control without depth/node constraints");
+                }
+
                 engine.mode = Mode::Normal;
                 // When we get go we should make a move immediately
                 let mut pv = ArrayVec::new();

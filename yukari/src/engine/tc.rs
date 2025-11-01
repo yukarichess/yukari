@@ -4,7 +4,7 @@ use std::str::FromStr;
 #[derive(Clone, Copy, Debug)]
 pub struct TimeControl {
     /// Current time remaining on our clock in seconds
-    remaining: f32,
+    remaining: Option<f32>,
     /// Mode in which the clock is operating
     pub mode: TimeMode,
     /// Number of moves made so far.
@@ -17,8 +17,9 @@ impl TimeControl {
     pub const fn new(mode: TimeMode) -> Self {
         Self {
             remaining: match mode {
-                TimeMode::MoveTime(time) => time as f32 / 1000.0,
-                TimeMode::Incremental { base, .. } | TimeMode::Classical { base, .. } => base,
+                TimeMode::MoveTime(time) => Some(time as f32 / 1000.0),
+                TimeMode::Incremental { base, .. } | TimeMode::Classical { base, .. } => Some(base),
+                TimeMode::Infinite => None,
             },
             mode,
             move_number: 0,
@@ -27,7 +28,7 @@ impl TimeControl {
 
     /// Set the time using a millisecond value
     pub fn set_remaining(&mut self, milliseconds: f32) {
-        self.remaining = milliseconds / 1000.0;
+        self.remaining = Some(milliseconds / 1000.0);
     }
 
     /// Reset the move number.
@@ -42,24 +43,24 @@ impl TimeControl {
 
     /// Compute the soft and hard time limits to search.
     #[must_use]
-    pub fn search_time(&self) -> (f32, f32) {
+    pub fn search_time(&self) -> Option<(f32, f32)> {
         match self.mode {
             TimeMode::MoveTime(millisecs) => {
                 let secs = (millisecs as f32 / 1000.0) - 0.02;
-                (secs, secs)
+                Some((secs, secs))
             }
             TimeMode::Incremental { base: _, increment } => {
                 let move_number = self.move_number as f32;
                 let expected_length =
                     move_number.mul_add(-2330.0, 72830.0) / (move_number.mul_add(move_number, move_number * 10.0) + 2644.0);
                 let expected_length = (59.3 + expected_length) / 2.0;
-                let remaining = self.remaining - 0.02;
+                let remaining = self.remaining.unwrap() - 0.02;
                 let soft = remaining.min((remaining - increment) / expected_length + increment);
                 let hard = remaining / 3.0;
-                (soft, hard)
+                Some((soft, hard))
             }
             TimeMode::Classical { base: _, mps } => {
-                let remaining = self.remaining - 0.02;
+                let remaining = self.remaining.unwrap() - 0.02;
                 let mps = mps as i32;
                 let move_number = (self.move_number / 2) as i32;
                 let mut movesleft = mps - move_number;
@@ -70,8 +71,9 @@ impl TimeControl {
                 }
 
                 let remaining = remaining / (movesleft as f32);
-                (remaining, remaining)
+                Some((remaining, remaining))
             }
+            TimeMode::Infinite => None,
         }
     }
 }
@@ -95,6 +97,8 @@ pub enum TimeMode {
         /// Moves per session (number of moves before time is bumped again)
         mps: u32,
     },
+    /// Infinite time control has no limit.
+    Infinite,
 }
 
 // TODO: this is probably not a great way to handle things since UCI will have it's own setup
@@ -134,7 +138,6 @@ impl TimeMode {
     }
 
     pub fn base(&mut self, base_time: u32) {
-        println!("info debug setting base time to {}s", (base_time as f32) / 1000.0);
         match self {
             Self::Incremental { base, increment: _ } => *base = (base_time as f32) / 1000.0,
             _ => *self = Self::Incremental { base: (base_time as f32) / 1000.0, increment: 0.0 },
