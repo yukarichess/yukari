@@ -754,6 +754,8 @@ impl<'a> Search<'a> {
                 // credit: adam
             }
 
+            let mut new_depth = (depth - reduction).max(1);
+
             let mut child_pv = ArrayVec::new();
             let child_board = board.make(m);
             let mut score = 0;
@@ -761,7 +763,7 @@ impl<'a> Search<'a> {
             if movecount > 0 {
                 score = -self.search(
                     &child_board,
-                    depth - reduction + extension,
+                    new_depth + extension,
                     -alpha - 1,
                     -alpha,
                     &mut child_pv,
@@ -772,10 +774,10 @@ impl<'a> Search<'a> {
                 );
             }
             if movecount > 0 && reduction > 1 && score > alpha {
-                reduction = 1;
+                new_depth = depth - 1;
                 score = -self.search(
                     &child_board,
-                    depth - reduction + extension,
+                    new_depth + extension,
                     -alpha - 1,
                     -alpha,
                     &mut child_pv,
@@ -786,10 +788,10 @@ impl<'a> Search<'a> {
                 );
             }
             if movecount == 0 || expected_pvnode && score > alpha {
-                reduction = 1;
+                new_depth = depth - 1;
                 score = -self.search(
                     &child_board,
-                    depth - reduction + extension,
+                    new_depth + extension,
                     -beta,
                     -alpha,
                     &mut child_pv,
