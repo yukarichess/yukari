@@ -252,7 +252,7 @@ impl Thread {
             return eval - rfp_margin;
         }
 
-        let razor_margin = 250 * depth;
+        let razor_margin = 200 * depth;
         if !self.board[ply].in_check() && depth == 1 && alpha.abs() < 2000 && eval + razor_margin <= alpha {
             let score = self.quiesce(alpha, alpha + 1, ply);
             if score <= alpha {
