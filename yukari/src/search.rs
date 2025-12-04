@@ -248,7 +248,7 @@ impl Thread {
         }
     }
 
-    pub fn search(&mut self, depth: i32, mut alpha: i32, beta: i32, ply: usize, tt: &[TtEntry]) -> i32 {
+    pub fn search(&mut self, mut depth: i32, mut alpha: i32, beta: i32, ply: usize, tt: &[TtEntry]) -> i32 {
         let expected_pvnode = alpha != beta - 1;
 
         if self.pv.len() <= ply {
@@ -291,6 +291,11 @@ impl Thread {
                     }
                 }
             }
+        }
+
+        // Internal Iterative Reduction
+        if expected_pvnode && (tt_entry.is_none() || i32::from(tt_entry.unwrap().depth) + 3 < depth) && depth >= 3 {
+            depth -= 1;
         }
 
         let eval = self.board[ply].eval(self.board[ply].side());
