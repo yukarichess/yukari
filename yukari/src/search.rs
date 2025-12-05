@@ -313,7 +313,7 @@ impl Thread {
             3 => (true, false, 1.033_900_7, -1.201_043, 54.260_3, 1),
             4 => (true, false, 1.041_830_2, 1.444_724_8, 66.839_806, 1),
             //8 => (true, 1.0417771,   1.3685266,  94.86876, 4),
-            _ => (false, false, 0.0, 0.0, 0.0, 0),
+            _ => (true, false, 1.054_237_5, 0.832_851_95, 62.958_98, depth - 3), // R² = 0.968282
         };
         if !self.board[ply].in_check() && alpha >= -1000 && beta <= 1000 && try_probcut_beta {
             let bound = ((beta as f32 + sigma - b) / a).round() as i32;
