@@ -299,14 +299,6 @@ impl Thread {
             return eval - rfp_margin;
         }
 
-        let razor_margin = 250 * depth;
-        if !self.board[ply].in_check() && depth == 1 && alpha.abs() < 2000 && eval + razor_margin <= alpha {
-            let score = self.quiesce(alpha, alpha + 1, ply);
-            if score <= alpha {
-                return score;
-            }
-        }
-
         let (try_probcut_beta, try_probcut_alpha, a, b, sigma, s) = match depth {
             1 => (true, true, 1.033_601_6, 5.614_562, 56.246_075, 0),
             2 => (true, false, 1.039_230_8, 8.608_924, 65.645_85, 0),
