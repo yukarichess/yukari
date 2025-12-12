@@ -337,7 +337,7 @@ impl Thread {
 
         let eval = self.board[ply].eval(self.board[ply].side());
         let rfp_margin = 45 * depth;
-        if !self.board[ply].in_check() && depth <= 8 && eval - rfp_margin >= beta {
+        if !self.board[ply].in_check() && !expected_pvnode && depth <= 8 && eval - rfp_margin >= beta {
             return eval - rfp_margin;
         }
 
