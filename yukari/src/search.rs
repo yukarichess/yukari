@@ -350,14 +350,14 @@ impl Thread {
         }
 
         let (try_probcut_beta, try_probcut_alpha, a, b, sigma, s) = match depth {
-            1 => (true, true, 1.033_601_6, 5.614_562, 56.246_075, 0),
-            2 => (true, false, 1.039_230_8, 8.608_924, 65.645_85, 0),
-            3 => (true, false, 1.033_900_7, -1.201_043, 54.260_3, 1),
-            4 => (true, false, 1.041_830_2, 1.444_724_8, 66.839_806, 1),
+            1 => (true, true, 1.033_192_4, 5.054_515, 55.509_64, 0), // R² = 0.971586
+            2 => (true, false, 1.035_820_5, 7.343_565, 62.846_157, 0), // R² = 0.964045
+            3 => (true, false, 1.032_538_9, -1.434_057_8, 53.110_027, 1), // R² = 0.976176
+            4 => (true, false, 1.037_191_6, 1.321_417_6, 63.785_515, 1), // R² = 0.966289
             //8 => (true, 1.0417771,   1.3685266,  94.86876, 4),
             _ => (false, false, 0.0, 0.0, 0.0, 0),
         };
-        if !self.board[ply].in_check() && alpha >= -1000 && beta <= 1000 && !expected_pvnode && try_probcut_beta {
+        if !self.board[ply].in_check() && alpha >= -2000 && beta <= 2000 && !expected_pvnode && try_probcut_beta {
             let bound = ((beta as f32 + sigma - b) / a).round() as i32;
             let score = self.search(s, bound - 1, bound, ply, tt);
             if score >= bound {
@@ -365,7 +365,7 @@ impl Thread {
             }
         }
 
-        if !self.board[ply].in_check() && alpha >= -1000 && beta <= 1000 && !expected_pvnode && try_probcut_alpha {
+        if !self.board[ply].in_check() && alpha >= -2000 && beta <= 2000 && !expected_pvnode && try_probcut_alpha {
             let bound = ((alpha as f32 - sigma - b) / a).round() as i32;
             let score = self.search(s, bound, bound + 1, ply, tt);
             if score <= bound {
