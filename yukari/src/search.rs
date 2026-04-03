@@ -483,6 +483,7 @@ impl Thread {
                     let movecount = (movecount as f32).ln();
                     reduction += (depth * movecount).mul_add(0.5, 1.0) as i32;
                     reduction -= i32::from(expected_pvnode);
+                    reduction += tt_entry.and_then(|e| Some((i32::from(e.score) > alpha).into())).unwrap_or(0);
                     // credit: adam
                 }
 
