@@ -479,10 +479,11 @@ impl Thread {
                 // Late Move Reduction
                 let mut reduction = 0;
                 if depth >= 3 && movecount >= 4 && !m.is_capture() {
-                    let depth = (depth as f32).ln();
-                    let movecount = (movecount as f32).ln();
-                    reduction += (depth * movecount).mul_add(0.5, 1.0) as i32;
+                    let log_depth = (depth as f32).ln();
+                    let log_movecount = (movecount as f32).ln();
+                    reduction += (log_depth * log_movecount).mul_add(0.5, 1.0) as i32;
                     reduction -= i32::from(expected_pvnode);
+                    reduction -= tt_entry.and_then(|e| Some((i32::from(e.depth) >= depth).into())).unwrap_or(0);
                     // credit: adam
                 }
 
