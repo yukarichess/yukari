@@ -435,6 +435,10 @@ impl Thread {
             (5, 1) => (true, false, 1.066, 71, 1), // R² = 0.961294
             (5, 2) => (true, false, 1.044, 72, 1), // R² = 0.965553
             (5, 3) => (true, false, 1.038, 57, 1), // R² = 0.966565
+            (6, 0) => (true, false, 1.136, 75, 0), // R² = 0.932403
+            (6, 1) => (true, false, 1.138, 93, 0), // R² = 0.934047
+            (6, 2) => (true, false, 1.080, 85, 0), // R² = 0.942489
+            (6, 3) => (true, false, 1.067, 62, 0), // R² = 0.942432
             _ => (false, false, 0.0, 0, 0),
         };
         if excluded_move.is_none() && !self.board[ply].in_check() && alpha >= -1000 && beta <= 1000 && !expected_pvnode && try_probcut_beta {
