@@ -426,7 +426,7 @@ impl Thread {
             (5, 3) => (true, false, 1.0378744, -5.2181850, 52.2774548, 1), // R² = 0.966565
             _ => (false, false, 0.0, 0.0, 0.0, 0),
         };
-        if excluded_move.is_none() && !self.board[ply].in_check() && alpha >= -1000 && beta <= 1000 && !expected_pvnode && try_probcut_beta {
+        if excluded_move.is_none() && !self.board[ply].in_check() && beta <= 1000 && !expected_pvnode && try_probcut_beta {
             let bound = ((beta as f32 + sigma - b) / a).round() as i32;
             let score = self.search(s, bound - 1, bound, ply, tt, None);
             if score >= bound {
