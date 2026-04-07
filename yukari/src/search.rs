@@ -546,6 +546,7 @@ impl Thread {
                     let movecount = (movecount as f32).ln();
                     reduction += (depth * movecount).mul_add(0.5, 1.0) as i32;
                     reduction -= i32::from(expected_pvnode);
+                    reduction -= self.board[ply+1].in_check() as i32;
                     // credit: adam
                 }
 
