@@ -469,9 +469,14 @@ impl Thread {
             self.prefetch_tt(tt, &self.board[ply], *m);
 
             // SEE Pruning
-            if !self.board[ply].in_check() && depth <= 2 && movecount > 1 && best > -MATE_VALUE + 500 {
-                if !m.is_capture() {
-                    let threshold = -(depth as f32 * 0.0) as i32;
+            if !self.board[ply].in_check() && movecount > 1 && best > -MATE_VALUE + 500 {
+                if !m.is_capture() && depth <= 2 {
+                    let threshold = 0;
+                    if self.board[ply].static_exchange_evaluation(*m) < threshold {
+                        continue;
+                    }
+                } else if m.is_capture() && depth == 1 {
+                    let threshold = 0;
                     if self.board[ply].static_exchange_evaluation(*m) < threshold {
                         continue;
                     }
