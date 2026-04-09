@@ -142,10 +142,11 @@ impl Yukari {
         'depth_loop: while depth <= max_depth {
             let mut lower_margin = 25;
             let mut upper_margin = 25;
+            let mut reduction = 0;
             loop {
                 let alpha = score - lower_margin;
                 let beta = score + upper_margin;
-                score = self.search.search(depth, alpha, beta, &mut pv);
+                score = self.search.search(depth - reduction, alpha, beta, &mut pv);
 
                 // If we have bailed out stop the loop
                 if stop_after.is_some() && Instant::now() >= hard_limit {
@@ -159,6 +160,8 @@ impl Yukari {
                 };
 
                 if score <= alpha {
+                    let depth = if matches!(protocol, Protocol::Human) { depth - reduction } else { depth };
+                    reduction = 0;
                     lower_margin *= 2;
                     output.complete(
                         &self.board,
@@ -175,6 +178,8 @@ impl Yukari {
                 }
 
                 if score >= beta {
+                    let depth = if matches!(protocol, Protocol::Human) { depth - reduction } else { depth };
+                    reduction = (reduction + 1).min(3);
                     upper_margin *= 2;
                     output.complete(
                         &self.board,
@@ -189,7 +194,8 @@ impl Yukari {
                     );
                     continue;
                 }
-
+                
+                let depth = if matches!(protocol, Protocol::Human) { depth - reduction } else { depth };
                 output.complete(
                     &self.board,
                     depth,
@@ -319,14 +325,16 @@ impl Yukari {
             for depth in 1..=9 {
                 let mut lower_margin = 25;
                 let mut upper_margin = 25;
+                let mut reduction = 0;
                 loop {
                     let alpha = score - lower_margin;
                     let beta = score + upper_margin;
-                    score = self.search.search(depth, alpha, beta, &mut pv);
+                    score = self.search.search(depth - reduction, alpha, beta, &mut pv);
 
                     let mut output = output::Xboard;
 
                     if score <= alpha {
+                        reduction = 0;
                         lower_margin *= 2;
                         output.complete(
                             &self.board,
@@ -343,6 +351,7 @@ impl Yukari {
                     }
                     
                     if score >= beta {
+                        reduction = (reduction + 1).max(3);
                         upper_margin *= 2;
                         output.complete(
                             &self.board,
