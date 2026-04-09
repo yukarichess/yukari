@@ -140,11 +140,11 @@ impl Yukari {
         let mut pv = Vec::new();
         let max_depth = self.max_depth.unwrap_or(63);
         'depth_loop: while depth <= max_depth {
-            let mut lower_margin = 25;
-            let mut upper_margin = 25;
+            // This style of aspiration comes from Stormphrax
+            let mut margin = 25;
+            let mut alpha = score - margin;
+            let mut beta = score + margin;
             loop {
-                let alpha = score - lower_margin;
-                let beta = score + upper_margin;
                 score = self.search.search(depth, alpha, beta, &mut pv);
 
                 // If we have bailed out stop the loop
@@ -159,7 +159,9 @@ impl Yukari {
                 };
 
                 if score <= alpha {
-                    lower_margin *= 2;
+                    beta = (alpha + beta) / 2;
+                    alpha = score - margin;
+                    margin *= 2;
                     output.complete(
                         &self.board,
                         depth,
@@ -175,7 +177,8 @@ impl Yukari {
                 }
 
                 if score >= beta {
-                    upper_margin *= 2;
+                    beta = score + margin;
+                    margin *= 2;
                     output.complete(
                         &self.board,
                         depth,
@@ -317,17 +320,19 @@ impl Yukari {
 
             let mut score = 0;
             for depth in 1..=9 {
-                let mut lower_margin = 25;
-                let mut upper_margin = 25;
+                // This style of aspiration comes from Stormphrax
+                let mut margin = 25;
+                let mut alpha = score - margin;
+                let mut beta = score + margin;
                 loop {
-                    let alpha = score - lower_margin;
-                    let beta = score + upper_margin;
                     score = self.search.search(depth, alpha, beta, &mut pv);
 
                     let mut output = output::Xboard;
 
                     if score <= alpha {
-                        lower_margin *= 2;
+                        beta = (alpha + beta) / 2;
+                        alpha = score - margin;
+                        margin *= 2;
                         output.complete(
                             &self.board,
                             depth,
@@ -343,7 +348,8 @@ impl Yukari {
                     }
                     
                     if score >= beta {
-                        upper_margin *= 2;
+                        beta = score + margin;
+                        margin *= 2;
                         output.complete(
                             &self.board,
                             depth,
