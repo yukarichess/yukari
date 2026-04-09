@@ -443,7 +443,7 @@ impl BoardData {
     }
 
     /// Evaluation from the perspective of `colour`.
-    pub fn eval(&self, colour: Colour) -> i32 {
+    pub fn eval(&mut self, colour: Colour) -> i32 {
         self.eval.get(self.piecemask().occupied().count_ones() as usize, colour)
     }
 

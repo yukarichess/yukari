@@ -145,15 +145,16 @@ struct Thread {
 }
 
 impl Thread {
-    fn eval(&self, ply: usize) -> i32 {
+    fn eval(&mut self, ply: usize) -> i32 {
         const CORRHIST_GRAIN: i32 = 256;
 
-        let eval = self.board[ply].eval(self.board[ply].side());
+        let colour = self.board[ply].side();
+        let eval = self.board[ply].eval(colour);
 
         // pawns
-        let entry_p = self.corrhist_p[self.board[ply].side() as usize][self.board[ply].hash_pawns() as usize & 16383];
+        let entry_p = self.corrhist_p[colour as usize][self.board[ply].hash_pawns() as usize & 16383];
         // kings, bishops, knights
-        let entry_kbn = self.corrhist_kbn[self.board[ply].side() as usize][self.board[ply].data().hash_kbn() as usize & 16383];
+        let entry_kbn = self.corrhist_kbn[colour as usize][self.board[ply].data().hash_kbn() as usize & 16383];
         let corrhist = (entry_p + entry_kbn) / CORRHIST_GRAIN;
         (eval + corrhist).clamp(-MATE_VALUE + 501, MATE_VALUE - 501)
     }

@@ -1,4 +1,6 @@
-use std::simd::{cmp::SimdOrd, i16x64, i32x64, num::SimdInt, u16x64};
+use std::simd::{cmp::SimdOrd, i16x64, i32x64, num::SimdInt};
+
+use tinyvec::ArrayVec;
 
 use super::feature;
 use crate::{Colour, File, Piece, Square};
@@ -107,22 +109,47 @@ impl Accumulator {
 pub struct Eval {
     white: Accumulator,
     black: Accumulator,
+    white_add: ArrayVec<[u16; 128]>,
+    white_sub: ArrayVec<[u16; 128]>,
+    black_add: ArrayVec<[u16; 128]>,
+    black_sub: ArrayVec<[u16; 128]>,
 }
 
 impl Eval {
     pub fn new() -> Self {
-        Self { white: Accumulator::new(&NNUE), black: Accumulator::new(&NNUE) }
+        Self { white: Accumulator::new(&NNUE), black: Accumulator::new(&NNUE), white_add: ArrayVec::new(), white_sub: ArrayVec::new(), black_add: ArrayVec::new(), black_sub: ArrayVec::new(), }
     }
 
     pub fn reset_colour(&mut self, colour: Colour) {
         if colour == Colour::White {
             self.white = Accumulator::new(&NNUE);
+            self.white_add.clear();
+            self.white_sub.clear();
         } else {
             self.black = Accumulator::new(&NNUE);
+            self.black_add.clear();
+            self.black_sub.clear();
         }
     }
 
-    pub fn get(&self, piece_count: usize, colour: Colour) -> i32 {
+    pub fn get(&mut self, piece_count: usize, colour: Colour) -> i32 {
+        for feature_idx in &self.white_add {
+            self.white.add_feature(*feature_idx as usize, &NNUE);
+        }
+        for feature_idx in &self.white_sub {
+            self.white.remove_feature(*feature_idx as usize, &NNUE);
+        }
+        for feature_idx in &self.black_add {
+            self.black.add_feature(*feature_idx as usize, &NNUE);
+        }
+        for feature_idx in &self.black_sub {
+            self.black.remove_feature(*feature_idx as usize, &NNUE);
+        }
+        self.white_add.clear();
+        self.white_sub.clear();
+        self.black_add.clear();
+        self.black_sub.clear();
+
         let output_bucket = (piece_count - 2) / DIVISOR;
         if colour == Colour::White {
             NNUE.evaluate(&self.white, &self.black, output_bucket)
@@ -139,9 +166,9 @@ impl Eval {
         &mut self, piece: Piece, square: Square, colour: Colour, white_king: Square, black_king: Square, white_acc: bool,
     ) {
         if white_acc {
-            self.white.add_feature(feature::index_pst(piece, square, white_king, colour == Colour::White), &NNUE);
+            self.white_add.push(feature::index_pst(piece, square, white_king, colour == Colour::White) as u16);
         } else {
-            self.black.add_feature(feature::index_pst(piece, square.flip(), black_king, colour == Colour::Black), &NNUE);
+            self.black_add.push(feature::index_pst(piece, square.flip(), black_king, colour == Colour::Black) as u16);
         }
     }
 
@@ -152,7 +179,7 @@ impl Eval {
     ) {
         let Some(to_colour) = to_colour else { return };
         if white_acc {
-            self.white.add_feature(
+            self.white_add.push(
                 feature::index_threat(
                     piece,
                     from_square,
@@ -160,11 +187,10 @@ impl Eval {
                     white_king,
                     from_colour == Colour::White,
                     to_colour != from_colour,
-                ),
-                &NNUE,
+                ) as u16
             );
         } else {
-            self.black.add_feature(
+            self.black_add.push(
                 feature::index_threat(
                     piece,
                     from_square.flip(),
@@ -172,15 +198,14 @@ impl Eval {
                     black_king,
                     from_colour == Colour::Black,
                     to_colour != from_colour,
-                ),
-                &NNUE,
+                ) as u16
             );
         }
     }
 
     pub fn add_piece(&mut self, piece: Piece, square: Square, colour: Colour, white_king: Square, black_king: Square) {
-        self.white.add_feature(feature::index_pst(piece, square, white_king, colour == Colour::White), &NNUE);
-        self.black.add_feature(feature::index_pst(piece, square.flip(), black_king, colour == Colour::Black), &NNUE);
+        self.white_add.push(feature::index_pst(piece, square, white_king, colour == Colour::White) as u16);
+        self.black_add.push(feature::index_pst(piece, square.flip(), black_king, colour == Colour::Black) as u16);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -189,7 +214,7 @@ impl Eval {
         white_king: Square, black_king: Square,
     ) {
         let Some(to_colour) = to_colour else { return };
-        self.white.add_feature(
+        self.white_add.push(
             feature::index_threat(
                 piece,
                 from_square,
@@ -197,10 +222,9 @@ impl Eval {
                 white_king,
                 from_colour == Colour::White,
                 to_colour != from_colour,
-            ),
-            &NNUE,
+            ) as u16
         );
-        self.black.add_feature(
+        self.black_add.push(
             feature::index_threat(
                 piece,
                 from_square.flip(),
@@ -208,8 +232,7 @@ impl Eval {
                 black_king,
                 from_colour == Colour::Black,
                 to_colour != from_colour,
-            ),
-            &NNUE,
+            ) as u16
         );
     }
 
@@ -217,9 +240,9 @@ impl Eval {
         &mut self, piece: Piece, square: Square, colour: Colour, white_king: Square, black_king: Square, white_acc: bool,
     ) {
         if white_acc {
-            self.white.remove_feature(feature::index_pst(piece, square, white_king, colour == Colour::White), &NNUE);
+            self.white_sub.push(feature::index_pst(piece, square, white_king, colour == Colour::White) as u16);
         } else {
-            self.black.remove_feature(feature::index_pst(piece, square.flip(), black_king, colour == Colour::Black), &NNUE);
+            self.black_sub.push(feature::index_pst(piece, square.flip(), black_king, colour == Colour::Black) as u16);
         }
     }
 
@@ -230,7 +253,7 @@ impl Eval {
     ) {
         let Some(to_colour) = to_colour else { return };
         if white_acc {
-            self.white.remove_feature(
+            self.white_sub.push(
                 feature::index_threat(
                     piece,
                     from_square,
@@ -238,11 +261,10 @@ impl Eval {
                     white_king,
                     from_colour == Colour::White,
                     to_colour != from_colour,
-                ),
-                &NNUE,
+                ) as u16
             );
         } else {
-            self.black.remove_feature(
+            self.black_sub.push(
                 feature::index_threat(
                     piece,
                     from_square.flip(),
@@ -250,15 +272,14 @@ impl Eval {
                     black_king,
                     from_colour == Colour::Black,
                     to_colour != from_colour,
-                ),
-                &NNUE,
+                ) as u16
             );
         }
     }
 
     pub fn remove_piece(&mut self, piece: Piece, square: Square, colour: Colour, white_king: Square, black_king: Square) {
-        self.white.remove_feature(feature::index_pst(piece, square, white_king, colour == Colour::White), &NNUE);
-        self.black.remove_feature(feature::index_pst(piece, square.flip(), black_king, colour == Colour::Black), &NNUE);
+        self.white_sub.push(feature::index_pst(piece, square, white_king, colour == Colour::White) as u16);
+        self.black_sub.push(feature::index_pst(piece, square.flip(), black_king, colour == Colour::Black) as u16);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -267,7 +288,7 @@ impl Eval {
         white_king: Square, black_king: Square,
     ) {
         let Some(to_colour) = to_colour else { return };
-        self.white.remove_feature(
+        self.white_sub.push(
             feature::index_threat(
                 piece,
                 from_square,
@@ -275,10 +296,9 @@ impl Eval {
                 white_king,
                 from_colour == Colour::White,
                 to_colour != from_colour,
-            ),
-            &NNUE,
+            ) as u16
         );
-        self.black.remove_feature(
+        self.black_sub.push(
             feature::index_threat(
                 piece,
                 from_square.flip(),
@@ -286,8 +306,7 @@ impl Eval {
                 black_king,
                 from_colour == Colour::Black,
                 to_colour != from_colour,
-            ),
-            &NNUE,
+            ) as u16
         );
     }
 

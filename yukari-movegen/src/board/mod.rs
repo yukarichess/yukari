@@ -1051,7 +1051,7 @@ impl Board {
     }
 
     #[must_use]
-    pub fn eval(&self, colour: Colour) -> i32 {
+    pub fn eval(&mut self, colour: Colour) -> i32 {
         self.data.eval(colour)
     }
 
