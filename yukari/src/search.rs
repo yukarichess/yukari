@@ -407,7 +407,7 @@ impl Thread {
             }
 
             let razor_margin = 250 * depth;
-            if excluded_move.is_none() && depth == 1 && alpha.abs() < 2000 && eval + razor_margin <= alpha {
+            if excluded_move.is_none() && depth == 1 && alpha.abs() < 2000 && eval + razor_margin <= alpha && !expected_pvnode {
                 let score = self.quiesce(alpha, alpha + 1, ply, tt);
                 if score <= alpha {
                     return score;
