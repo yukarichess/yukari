@@ -533,47 +533,6 @@ impl Thread {
                     return score;
                 }
             }
-
-            let mpc_model = if depth <= 5 {
-                let piece_count = (self.board[ply].data().piecemask().occupied().count_ones() as usize - 2) / 8;
-                self.params.mpc_model[(depth - 1) as usize][piece_count].clone()
-            } else {
-                MpcModel { a: 0.0, sigma: 0, s: 0}
-            };
-
-            if excluded_move.is_none() && alpha >= -1000 && beta <= 1000 && !expected_pvnode && depth <= 5 {
-                let bound = ((beta + mpc_model.sigma) as f32 / mpc_model.a).round() as i32;
-                let score = self.search(mpc_model.s, bound - 1, bound, ply, tt, None);
-                if score >= bound {
-                    return beta;
-                }
-            }
-
-            if excluded_move.is_none() && alpha >= -1000 && beta <= 1000 && !expected_pvnode && depth == 1 {
-                let bound = ((alpha - mpc_model.sigma) as f32 / mpc_model.a).round() as i32;
-                let score = self.search(mpc_model.s, bound, bound + 1, ply, tt, None);
-                if score <= bound {
-                    return alpha;
-                }
-            }
-        }
-
-        if excluded_move.is_none() && !expected_pvnode && !self.board[ply].in_check() && depth >= 2 && eval >= beta {
-            self.keystack.push(self.board[ply].hash());
-            if self.board.len() <= ply + 1 {
-                self.board.push(self.board[ply].make_null());
-            } else {
-                self.board[ply+1] = self.board[ply].make_null();
-            }
-            self.path.push(None);
-            let reduction = 3;
-            let score = -self.search(depth - 1 - reduction, -beta, -beta + 1, ply + 1, tt, None);
-            self.path.pop();
-            self.keystack.pop();
-
-            if score >= beta {
-                return score;
-            }
         }
 
         let mut moves = ArrayVec::new();
