@@ -173,34 +173,34 @@ impl Default for SearchParams {
         Self {
             mpc_model: [
                 [ // depth: 1
-                    MpcModel { a: 1.035, sigma: 21, s: 0 },
-                    MpcModel { a: 1.050, sigma: 51, s: 0 },
-                    MpcModel { a: 1.021, sigma: 36, s: 0 },
-                    MpcModel { a: 1.014, sigma: 22, s: 0 },
+                    MpcModel { a: 1.041, sigma: 23, s: 0 },
+                    MpcModel { a: 1.048, sigma: 48, s: 0 },
+                    MpcModel { a: 1.019, sigma: 35, s: 0 },
+                    MpcModel { a: 1.018, sigma: 24, s: 0 },
                 ],
                 [ // depth: 2
                     MpcModel { a: 1.048, sigma: 49, s: 0 },
-                    MpcModel { a: 1.044, sigma: 64, s: 0 },
-                    MpcModel { a: 1.026, sigma: 51, s: 0 },
-                    MpcModel { a: 1.032, sigma: 36, s: 0 },
+                    MpcModel { a: 1.046, sigma: 66, s: 0 },
+                    MpcModel { a: 1.024, sigma: 50, s: 0 },
+                    MpcModel { a: 1.034, sigma: 36, s: 0 },
                 ],
                 [ // depth: 3
-                    MpcModel { a: 1.076, sigma: 70, s: 0 },
-                    MpcModel { a: 1.088, sigma: 84, s: 0 },
-                    MpcModel { a: 1.050, sigma: 74, s: 0 },
-                    MpcModel { a: 1.050, sigma: 53, s: 0 },
+                    MpcModel { a: 1.071, sigma: 73, s: 0 },
+                    MpcModel { a: 1.092, sigma: 82, s: 0 },
+                    MpcModel { a: 1.048, sigma: 71, s: 0 },
+                    MpcModel { a: 1.053, sigma: 56, s: 0 },
                 ],
                 [ // depth: 4
-                    MpcModel { a: 1.062, sigma: 62, s: 1 },
-                    MpcModel { a: 1.036, sigma: 68, s: 1 },
-                    MpcModel { a: 1.023, sigma: 66, s: 1 },
-                    MpcModel { a: 1.029, sigma: 59, s: 1 },
+                    MpcModel { a: 1.061, sigma: 61, s: 1 },
+                    MpcModel { a: 1.028, sigma: 76, s: 1 },
+                    MpcModel { a: 1.021, sigma: 69, s: 1 },
+                    MpcModel { a: 1.034, sigma: 58, s: 1 },
                 ],
                 [ // depth: 5
-                    MpcModel { a: 1.086, sigma: 64, s: 1 },
-                    MpcModel { a: 1.060, sigma: 69, s: 1 },
-                    MpcModel { a: 1.051, sigma: 79, s: 1 },
-                    MpcModel { a: 1.040, sigma: 56, s: 1 },
+                    MpcModel { a: 1.088, sigma: 58, s: 1 },
+                    MpcModel { a: 1.058, sigma: 66, s: 1 },
+                    MpcModel { a: 1.049, sigma: 86, s: 1 },
+                    MpcModel { a: 1.034, sigma: 57, s: 1 },
                 ],
             ]
         }
