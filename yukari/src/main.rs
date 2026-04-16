@@ -151,7 +151,7 @@ impl Yukari {
                 score = self.search.search(depth, alpha, beta, &mut pv);
 
                 // If we have bailed out stop the loop
-                if stop_after.is_some() && Instant::now() >= hard_limit {
+                if stop_after.is_some() && Instant::now() >= soft_limit {
                     break 'depth_loop;
                 }
 
@@ -223,9 +223,6 @@ impl Yukari {
             valid_score = score;
             valid_depth = depth;
 
-            if stop_after.is_some() && Instant::now() >= soft_limit {
-                break;
-            }
             if let Some(node_limit) = node_limit
                 && self.search.nodes() + self.search.qnodes() >= node_limit
             {
