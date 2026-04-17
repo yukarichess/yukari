@@ -650,7 +650,7 @@ impl Thread {
                     // The TT move seems uniquely good; extend.
                     if score < singular_beta {
                         extension += 1;
-                    } else if tt_entry.score as i32 >= beta {
+                    } else if tt_entry.score as i32 >= beta || tt_entry.score as i32 <= alpha {
                         extension -= 1;
                     }
                 // Low depth singular extension: Determine singularity by static eval vs alpha.
