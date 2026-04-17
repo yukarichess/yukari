@@ -165,7 +165,7 @@ impl MpcModel {
 
 #[derive(Clone)]
 pub struct SearchParams {
-    pub mpc_model: [[MpcModel; 4]; 5]
+    pub mpc_model: [[MpcModel; 4]; 6]
 }
 
 impl Default for SearchParams {
@@ -201,7 +201,13 @@ impl Default for SearchParams {
                     MpcModel { a: 1.055, sigma: 71, s: 1 },
                     MpcModel { a: 1.050, sigma: 86, s: 1 },
                     MpcModel { a: 1.035, sigma: 61, s: 1 },
-                ]
+                ],
+                [ // depth: 6
+                    MpcModel { a: 1.084, sigma: 52, s: 2 }, // R² = 0.975067
+                    MpcModel { a: 1.089, sigma: 65, s: 2 }, // R² = 0.972293
+                    MpcModel { a: 1.051, sigma: 61, s: 2 }, // R² = 0.974854
+                    MpcModel { a: 1.036, sigma: 43, s: 2 }, // R² = 0.977044
+                ],
             ]
         }
     }
@@ -534,14 +540,14 @@ impl Thread {
                 }
             }
 
-            let mpc_model = if depth <= 5 {
+            let mpc_model = if depth <= 6 {
                 let piece_count = (self.board[ply].data().piecemask().occupied().count_ones() as usize - 2) / 8;
                 self.params.mpc_model[(depth - 1) as usize][piece_count].clone()
             } else {
                 MpcModel { a: 0.0, sigma: 0, s: 0}
             };
 
-            if excluded_move.is_none() && alpha >= -1000 && beta <= 1000 && !expected_pvnode && depth <= 5 {
+            if excluded_move.is_none() && alpha >= -1000 && beta <= 1000 && !expected_pvnode && depth <= 6 {
                 let bound = ((beta + mpc_model.sigma) as f32 / mpc_model.a).round() as i32;
                 let score = self.search(mpc_model.s, bound - 1, bound, ply, tt, None);
                 if score >= bound {
