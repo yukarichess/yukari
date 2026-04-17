@@ -318,8 +318,17 @@ impl Thread {
         let mut moves = ArrayVec::new();
         self.board[ply].generate_quiesce(&mut moves);
 
-        for m in &moves {
-            if self.board[ply].static_exchange_evaluation(*m) < 0 {
+        let mut moves = {
+            let tt_move = tt_entry.and_then(|e| e.m);
+            moves
+                .into_iter()
+                .map(|m| (m, MoveOrder::classify(&self.board[ply], tt_move, &self.history, &self.conthist, None, None, m)))
+                .collect::<ArrayVec<[(Move, MoveOrder); 256]>>()
+        };
+        moves.sort_by_key(|(_, order)| *order);
+
+        for (m, order) in &moves {
+            if matches!(order, MoveOrder::BadCapture(_, _)) {
                 continue;
             }
 
