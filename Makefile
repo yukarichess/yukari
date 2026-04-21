@@ -1,4 +1,4 @@
-EVALFILE ?= ../../../yukari_87e9c348.bin
+EVALFILE ?= ../../../threans.bin
 
 # If on Windows, add the .exe extension to the executable and use PowerShell instead of `sed`
 ifeq ($(OS),Windows_NT)

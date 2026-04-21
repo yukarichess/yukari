@@ -6,7 +6,7 @@ use crate::{Colour, File, Piece, Square};
 pub const HORIZONTAL_MIRROR: bool = true;
 const INPUTS: usize = (2 * 6 * 64) + 2 * feature::MAX_OFFSET;
 const HIDDEN_SIZE: usize = 32;
-const OUTPUT_BUCKETS: usize = 8;
+const OUTPUT_BUCKETS: usize = 1;
 const DIVISOR: usize = 32_usize.div_ceil(OUTPUT_BUCKETS);
 const SCALE: i32 = 400;
 const QA: i16 = 255;
@@ -16,8 +16,8 @@ const QB: i16 = 64;
 #[repr(C)]
 pub struct Network {
     /// Column-Major `HIDDEN_SIZE x INPUTS` matrix.
-    feature_threat_weights: [[i16; HIDDEN_SIZE]; 60144],
     feature_pst_weights: [Accumulator; 768],
+    feature_threat_weights: [[i8; HIDDEN_SIZE]; 60144],
     /// Vector with dimension `HIDDEN_SIZE`.
     feature_bias: Accumulator,
     /// Row-Major `OUTPUT_BUCKETS x (2 * HIDDEN_SIZE)` matrix.
@@ -96,7 +96,7 @@ impl Accumulator {
             let feature_idx = feature_idx - 768;
             let (weight_chunks, []) = net.feature_threat_weights[feature_idx].as_chunks::<32>() else { unreachable!() };
             for (i, d) in acc_chunks.iter_mut().zip(weight_chunks.iter()) {
-                *i = (i16x32::from_array(*i) + i16x32::from_array(*d).cast::<i16>()).to_array();
+                *i = (i16x32::from_array(*i) + i8x32::from_array(*d).cast::<i16>()).to_array();
             }
         }
     }
@@ -114,7 +114,7 @@ impl Accumulator {
             let feature_idx = feature_idx - 768;
             let (weight_chunks, []) = net.feature_threat_weights[feature_idx].as_chunks::<32>() else { unreachable!() };
             for (i, d) in acc_chunks.iter_mut().zip(weight_chunks.iter()) {
-                *i = (i16x32::from_array(*i) - i16x32::from_array(*d).cast::<i16>()).to_array();
+                *i = (i16x32::from_array(*i) - i8x32::from_array(*d).cast::<i16>()).to_array();
             }
         }
     }
