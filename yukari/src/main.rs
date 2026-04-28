@@ -123,7 +123,8 @@ impl Yukari {
     /// Real search, falls back to dumb search in extreme time constraints
     pub fn search(&mut self, best_pv: &mut Vec<Move>, protocol: Protocol) {
         let start = Instant::now();
-        let (soft_limit, hard_limit) = self.tc.search_time();
+        let piece_count = self.board.data().piecemask().occupied().count_ones() as usize - 2;
+        let (soft_limit, hard_limit) = self.tc.search_time(piece_count);
         let mut soft_limit = start + Duration::from_secs_f32(soft_limit);
         let hard_limit = start + Duration::from_secs_f32(hard_limit);
 
