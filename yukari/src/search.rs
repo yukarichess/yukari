@@ -528,6 +528,7 @@ impl Thread {
             return self.quiesce(alpha, beta, ply, tt);
         }
 
+        // region: Transposition Table Probe
         let tt_entry = self.probe_tt(tt, &self.board[ply], ply);
         if let Some(entry) = tt_entry
             && excluded_move.is_none()
@@ -551,22 +552,33 @@ impl Thread {
                 },
             }
         }
+        // endregion: Transposition Table Probe
 
+        // region: Whole-Node Pruning
         let eval = self.eval(ply);
-        if !self.board[ply].in_check() {
+        if excluded_move.is_none() && !self.board[ply].in_check() {
+            // region: Reverse Futility Pruning
             let rfp_margin = 45 * depth;
-            if excluded_move.is_none() && depth <= 8 && eval - rfp_margin >= beta {
+            if depth <= 8 && eval - rfp_margin >= beta {
                 return eval - rfp_margin;
             }
+            // endregion: Reverse Futility Pruning
 
+            // region: Razoring
+            //
+            // depth 1:
+            // [8 elo STC](https://asylum.red/test/4269/)
+            // [5 elo LTC](https://asylum.red/test/4270/)
             let razor_margin = 250 * depth;
-            if excluded_move.is_none() && depth == 1 && alpha.abs() < 2000 && eval + razor_margin <= alpha {
+            if depth == 1 && alpha.abs() < 2000 && eval + razor_margin <= alpha {
                 let score = self.quiesce(alpha, alpha + 1, ply, tt);
                 if score <= alpha {
                     return score;
                 }
             }
+            // endregion: Razoring
 
+            // region: MultiProbCut
             let mpc_model = if depth <= 5 {
                 let piece_count = (self.board[ply].data().piecemask().occupied().count_ones() as usize - 2) / 8;
                 self.params.mpc_model[(depth - 1) as usize][piece_count].clone()
@@ -574,40 +586,55 @@ impl Thread {
                 MpcModel { a: 0.0, sigma: 0, s: 0 }
             };
 
-            if excluded_move.is_none() && alpha >= -1000 && beta <= 1000 && !expected_pvnode && depth <= 5 {
+            // region: Beta-MultiProbCut
+            //
+            // depth 1:
+            // 
+            if alpha >= -1000 && beta <= 1000 && !expected_pvnode && depth <= 5 {
                 let bound = ((beta + mpc_model.sigma) as f32 / mpc_model.a).round() as i32;
                 let score = self.search(mpc_model.s, bound - 1, bound, ply, tt, None);
                 if score >= bound {
                     return beta;
                 }
             }
+            // endregion: Beta-MultiProbCut
 
-            if excluded_move.is_none() && alpha >= -1000 && beta <= 1000 && !expected_pvnode && depth == 1 {
+            // region: Alpha-MultiProbCut
+            //
+            // depth 1:
+            // [6 elo STC](https://asylum.red/test/4266/)
+            // [5 elo LTC](https://asylum.red/test/4273/)
+            if alpha >= -1000 && beta <= 1000 && !expected_pvnode && depth == 1 {
                 let bound = ((alpha - mpc_model.sigma) as f32 / mpc_model.a).round() as i32;
                 let score = self.search(mpc_model.s, bound, bound + 1, ply, tt, None);
                 if score <= bound {
                     return alpha;
                 }
             }
-        }
+            // endregion: Alpha-MultiProbCut
+            // endregion: MultiProbCut
 
-        if excluded_move.is_none() && !expected_pvnode && !self.board[ply].in_check() && depth >= 2 && eval >= beta {
-            self.keystack.push(self.board[ply].hash());
-            if self.board.len() <= ply + 1 {
-                self.board.push(self.board[ply].make_null());
-            } else {
-                self.board[ply + 1] = self.board[ply].make_null();
-            }
-            self.path.push(None);
-            let reduction = 3;
-            let score = -self.search(depth - 1 - reduction, -beta, -beta + 1, ply + 1, tt, None);
-            self.path.pop();
-            self.keystack.pop();
+            // region: Null-Move Pruning
+            if !expected_pvnode && depth >= 2 && eval >= beta {
+                self.keystack.push(self.board[ply].hash());
+                if self.board.len() <= ply + 1 {
+                    self.board.push(self.board[ply].make_null());
+                } else {
+                    self.board[ply + 1] = self.board[ply].make_null();
+                }
+                self.path.push(None);
+                let reduction = 3;
+                let score = -self.search(depth - 1 - reduction, -beta, -beta + 1, ply + 1, tt, None);
+                self.path.pop();
+                self.keystack.pop();
 
-            if score >= beta {
-                return score;
+                if score >= beta {
+                    return score;
+                }
             }
+            // endregion: Null-Move Pruning
         }
+        // endregion: Whole-Node Pruning
 
         let mut moves = ArrayVec::new();
         self.board[ply].generate(&mut moves);
