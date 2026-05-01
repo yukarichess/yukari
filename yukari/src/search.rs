@@ -559,14 +559,6 @@ impl Thread {
                 return eval - rfp_margin;
             }
 
-            let razor_margin = 250 * depth;
-            if excluded_move.is_none() && depth == 1 && alpha.abs() < 2000 && eval + razor_margin <= alpha {
-                let score = self.quiesce(alpha, alpha + 1, ply, tt);
-                if score <= alpha {
-                    return score;
-                }
-            }
-
             let mpc_model = if depth <= 5 {
                 let piece_count = (self.board[ply].data().piecemask().occupied().count_ones() as usize - 2) / 8;
                 self.params.mpc_model[(depth - 1) as usize][piece_count].clone()
