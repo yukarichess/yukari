@@ -581,14 +581,6 @@ impl Thread {
                     return beta;
                 }
             }
-
-            if excluded_move.is_none() && alpha >= -1000 && beta <= 1000 && !expected_pvnode && depth == 1 {
-                let bound = ((alpha - mpc_model.sigma) as f32 / mpc_model.a).round() as i32;
-                let score = self.search(mpc_model.s, bound, bound + 1, ply, tt, None);
-                if score <= bound {
-                    return alpha;
-                }
-            }
         }
 
         if excluded_move.is_none() && !expected_pvnode && !self.board[ply].in_check() && depth >= 2 && eval >= beta {
