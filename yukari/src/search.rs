@@ -271,8 +271,10 @@ impl Thread {
         let entry_p = self.corrhist_p[self.board[ply].side() as usize][self.board[ply].hash_pawns() as usize & 16383];
         // kings, bishops, knights
         let entry_kbn = self.corrhist_kbn[self.board[ply].side() as usize][self.board[ply].data().hash_kbn() as usize & 16383];
-        let entry_kqrbn_w = self.corrhist_kqrbn_w[self.board[ply].side() as usize][self.board[ply].data().hash_nonpawn(Colour::White) as usize & 16383];
-        let entry_kqrbn_b = self.corrhist_kqrbn_b[self.board[ply].side() as usize][self.board[ply].data().hash_nonpawn(Colour::Black) as usize & 16383];
+        let entry_kqrbn_w = self.corrhist_kqrbn_w[self.board[ply].side() as usize]
+            [self.board[ply].data().hash_nonpawn(Colour::White) as usize & 16383];
+        let entry_kqrbn_b = self.corrhist_kqrbn_b[self.board[ply].side() as usize]
+            [self.board[ply].data().hash_nonpawn(Colour::Black) as usize & 16383];
         let corrhist = (entry_p + entry_kbn + entry_kqrbn_w + entry_kqrbn_b) / CORRHIST_GRAIN;
         (raw_static_eval + corrhist).clamp(-MATE_VALUE + 501, MATE_VALUE - 501)
     }
@@ -501,15 +503,15 @@ impl Thread {
             .clamp(-CORRHIST_MAX, CORRHIST_MAX);
 
         // nonpawns (white)
-        let entry_kqrbn_w =
-            &mut self.corrhist_kqrbn_w[self.board[ply].side() as usize][self.board[ply].data().hash_nonpawn(Colour::White) as usize & 16383];
+        let entry_kqrbn_w = &mut self.corrhist_kqrbn_w[self.board[ply].side() as usize]
+            [self.board[ply].data().hash_nonpawn(Colour::White) as usize & 16383];
 
         *entry_kqrbn_w = ((*entry_kqrbn_w * (CORRHIST_WEIGHT_SCALE - weight) + diff * weight) / CORRHIST_WEIGHT_SCALE)
             .clamp(-CORRHIST_MAX, CORRHIST_MAX);
 
         // nonpawns (black)
-        let entry_kqrbn_b =
-            &mut self.corrhist_kqrbn_b[self.board[ply].side() as usize][self.board[ply].data().hash_nonpawn(Colour::Black) as usize & 16383];
+        let entry_kqrbn_b = &mut self.corrhist_kqrbn_b[self.board[ply].side() as usize]
+            [self.board[ply].data().hash_nonpawn(Colour::Black) as usize & 16383];
 
         *entry_kqrbn_b = ((*entry_kqrbn_b * (CORRHIST_WEIGHT_SCALE - weight) + diff * weight) / CORRHIST_WEIGHT_SCALE)
             .clamp(-CORRHIST_MAX, CORRHIST_MAX);
@@ -588,7 +590,7 @@ impl Thread {
         if !self.board[ply].in_check() {
             let rfp_margin = (depth as f32 * self.params.rfp_margin) as i32;
             if excluded_move.is_none() && depth <= 7 && static_eval - rfp_margin >= beta {
-                return static_eval - rfp_margin;
+                return ((static_eval - rfp_margin) + beta) / 2;
             }
 
             let razor_margin = (depth as f32 * self.params.razor_margin) as i32;
